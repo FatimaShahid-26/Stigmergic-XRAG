@@ -1,0 +1,18 @@
+Offline QA — synthetic inputs only
+
+Original notebook inspected: 352 cells.
+Packaged stage scripts compiled successfully.
+Prompt SHA-256 verified against source and recorded fingerprint.
+
+Local unittest run:
+  test_aco_and_metrics ... ok
+  test_frozen_prompt_and_full_offline_pipeline ... ok
+  test_guard_output_path ... ok
+  Ran 3 tests in 30.697s
+  OK
+
+The integration fixture uses synthetic, dimension-matched inputs and exercises original 475-key recovery, revised 348-cache recovery, 522 paired LLM predictions, 58 x 19 prediction matrix, bootstrap and McNemar comparisons, image generation, source cache protection, and rejection of a deliberately corrupted cache key. It makes no live API calls. Matplotlib emitted the expected non-interactive Agg show warning while saving plots. The final packaging changes add temporal checks and cache-field checks; see test source and run the tests in your environment.
+
+Not tested locally: full real-data equivalence, raw seven-table ingestion, lengthy full development rebuild, Google Drive access, or live Gemini inference.
+
+Final packaging QA: all 35 Python files compiled; all 19 notebook code cells parsed; notebook schema validated. A second full synthetic run after final validation additions reached final metrics/statistics plotting but was interrupted by the local tool timeout before a unittest completion summary. No assertion failure was reported before interruption. Run the supplied tests in Colab to confirm the final package.

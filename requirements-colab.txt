@@ -1,0 +1,14 @@
+# Colab: retain its existing scientific environment initially; install only missing packages.
+# Recorded versions in requirements.txt may not be resolvable in every Colab runtime.
+numpy
+pandas
+scikit-learn
+xgboost
+scipy
+statsmodels
+matplotlib
+seaborn
+joblib
+tqdm
+openai
+ipython

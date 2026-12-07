@@ -1,0 +1,15 @@
+name: Build and smoke-test research explorer
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images
+        run: docker compose build
+      - name: Backend API smoke tests (synthetic fixtures)
+        run: docker run --rm stigmergic-xrag-backend:local python -m unittest -v test_app

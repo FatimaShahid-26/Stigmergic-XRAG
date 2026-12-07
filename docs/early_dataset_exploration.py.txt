@@ -1,0 +1,1256 @@
+Historical dataset-selection code (not executed by pipeline).
+
+# Original index 3
+DATASET_URL = (
+    "https://github.com/notpeter/crunchbase-data.git"
+)
+
+DATASET_DIR = (
+    PROJECT_DIR / "data/raw/crunchbase-data"
+)
+
+if not DATASET_DIR.exists():
+
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "--depth",
+            "1",
+            DATASET_URL,
+            str(DATASET_DIR)
+        ],
+        check=True
+    )
+
+else:
+    print("Dataset already exists.")
+
+commit_hash = subprocess.check_output(
+    [
+        "git",
+        "-C",
+        str(DATASET_DIR),
+        "rev-parse",
+        "HEAD"
+    ],
+    text=True
+).strip()
+
+print("\nRepository commit:", commit_hash)
+
+print("\nDataset files:")
+
+for file in sorted(DATASET_DIR.glob("*.csv")):
+
+    size = file.stat().st_size / (1024 ** 2)
+
+    print(f"{file.name:<25} {size:.2f} MB")
+
+
+# Original index 4
+datasets = {}
+
+for file in sorted(DATASET_DIR.glob("*.csv")):
+
+    print(f"Loading {file.name}...")
+
+    df = pd.read_csv(
+        file,
+        low_memory=False
+    )
+
+    datasets[file.stem] = df
+
+    print(f"Shape: {df.shape}")
+    print("-" * 50)
+
+print("\nLoaded datasets:")
+
+print(list(datasets.keys()))
+
+
+# Original index 5
+inventory = []
+
+for name, df in datasets.items():
+
+    missing_cells = df.isna().sum().sum()
+
+    inventory.append({
+        "dataset": name,
+        "rows": len(df),
+        "columns": len(df.columns),
+        "duplicate_rows": df.duplicated().sum(),
+        "missing_cells": missing_cells,
+        "missing_percentage": round(
+            missing_cells / df.size * 100, 2
+        ) if df.size else 0
+    })
+
+inventory_df = pd.DataFrame(inventory)
+
+display(inventory_df)
+
+inventory_df.to_csv(
+    PROJECT_DIR / "results/audit/dataset_inventory.csv",
+    index=False
+)
+
+
+# Original index 6
+schema_records = []
+
+for name, df in datasets.items():
+
+    print("\n" + "=" * 70)
+    print("DATASET:", name)
+    print("=" * 70)
+
+    schema = pd.DataFrame({
+        "column": df.columns,
+        "data_type": df.dtypes.astype(str).values,
+        "non_null": df.notna().sum().values,
+        "missing": df.isna().sum().values,
+        "missing_pct": (
+            df.isna().mean() * 100
+        ).round(2).values,
+        "unique_values": df.nunique().values
+    })
+
+    display(schema)
+
+    print("\nSample records:")
+    display(df.head(3))
+
+    schema.insert(0, "dataset", name)
+
+    schema_records.append(schema)
+
+complete_schema = pd.concat(
+    schema_records,
+    ignore_index=True
+)
+
+complete_schema.to_csv(
+    PROJECT_DIR / "results/audit/dataset_schema.csv",
+    index=False
+)
+
+
+# Original index 7
+companies = datasets["companies"].copy()
+
+status = (
+    companies["status"]
+    .astype("string")
+    .str.strip()
+    .str.lower()
+)
+
+status_summary = (
+    status.value_counts(dropna=False)
+    .rename_axis("status")
+    .reset_index(name="count")
+)
+
+status_summary["percentage"] = (
+    status_summary["count"] /
+    len(companies) * 100
+).round(2)
+
+display(status_summary)
+
+successful = status.isin(
+    ["acquired", "ipo"]
+).sum()
+
+failed = status.eq("closed").sum()
+
+print("Total companies:", len(companies))
+print("Successful:", successful)
+print("Failed:", failed)
+print("Resolved outcomes:", successful + failed)
+print(
+    "Other or unresolved:",
+    len(companies) - successful - failed
+)
+
+status_summary.to_csv(
+    PROJECT_DIR / "results/audit/status_distribution.csv",
+    index=False
+)
+
+
+# Original index 8
+SNAPSHOT_DATE = pd.Timestamp("2015-12-04")
+
+date_keywords = [
+    "date",
+    "_at",
+    "_on",
+    "founded",
+    "funded",
+    "closed",
+    "acquired",
+    "announced",
+    "ipo"
+]
+
+date_audit = []
+
+for name, df in datasets.items():
+
+    print("\n" + "=" * 70)
+    print("DATASET:", name)
+    print("=" * 70)
+
+    date_columns = [
+        col for col in df.columns
+        if any(
+            keyword in col.lower()
+            for keyword in date_keywords
+        )
+    ]
+
+    for col in date_columns:
+
+        raw = df[col]
+
+        parsed = pd.to_datetime(
+            raw,
+            errors="coerce",
+            format="mixed"
+        )
+
+        valid = parsed.notna()
+
+        invalid = raw.notna() & parsed.isna()
+
+        future = parsed.gt(SNAPSHOT_DATE)
+
+        record = {
+            "dataset": name,
+            "column": col,
+            "total_records": len(df),
+            "missing_dates": int(raw.isna().sum()),
+            "valid_dates": int(valid.sum()),
+            "invalid_dates": int(invalid.sum()),
+            "after_snapshot": int(future.sum()),
+            "earliest": str(parsed.min()),
+            "latest": str(parsed.max())
+        }
+
+        date_audit.append(record)
+
+        print("\nColumn:", col)
+        print("Valid:", record["valid_dates"])
+        print("Missing:", record["missing_dates"])
+        print("Invalid:", record["invalid_dates"])
+        print("After snapshot:", record["after_snapshot"])
+        print("Earliest:", record["earliest"])
+        print("Latest:", record["latest"])
+        print("Raw samples:", raw.dropna().head(5).tolist())
+
+date_audit_df = pd.DataFrame(date_audit)
+
+display(date_audit_df)
+
+date_audit_df.to_csv(
+    PROJECT_DIR / "results/audit/date_audit.csv",
+    index=False
+)
+
+
+# Original index 9
+key_keywords = [
+    "id",
+    "uuid",
+    "permalink",
+    "company",
+    "organization",
+    "investor",
+    "round"
+]
+
+key_audit = []
+
+for name, df in datasets.items():
+
+    print("\n" + "=" * 70)
+    print("DATASET:", name)
+    print("=" * 70)
+
+    key_columns = [
+        col for col in df.columns
+        if any(
+            keyword in col.lower()
+            for keyword in key_keywords
+        )
+    ]
+
+    for col in key_columns:
+
+        record = {
+            "dataset": name,
+            "column": col,
+            "unique_values": df[col].nunique(),
+            "missing_values": df[col].isna().sum(),
+            "duplicate_non_null": (
+                df[col].dropna().duplicated().sum()
+            )
+        }
+
+        key_audit.append(record)
+
+        print("\nColumn:", col)
+        print("Unique:", record["unique_values"])
+        print("Missing:", record["missing_values"])
+        print("Duplicates:", record["duplicate_non_null"])
+        print("Samples:", df[col].dropna().head(3).tolist())
+
+key_audit_df = pd.DataFrame(key_audit)
+
+display(key_audit_df)
+
+key_audit_df.to_csv(
+    PROJECT_DIR / "results/audit/key_audit.csv",
+    index=False
+)
+
+
+# Original index 10
+companies = datasets["companies"].copy()
+rounds = datasets["rounds"].copy()
+investments = datasets["investments"].copy()
+acquisitions = datasets["acquisitions"].copy()
+
+company_ids = set(companies["permalink"])
+
+round_ids = set(rounds["funding_round_permalink"])
+
+round_company_ids = set(rounds["company_permalink"])
+investment_company_ids = set(investments["company_permalink"])
+acquisition_company_ids = set(acquisitions["company_permalink"])
+
+join_checks = {
+    "total_companies": len(company_ids),
+
+    "companies_with_funding_rounds":
+        len(company_ids & round_company_ids),
+
+    "companies_without_funding_rounds":
+        len(company_ids - round_company_ids),
+
+    "unmatched_round_company_ids":
+        len(round_company_ids - company_ids),
+
+    "companies_with_investments":
+        len(company_ids & investment_company_ids),
+
+    "companies_without_investments":
+        len(company_ids - investment_company_ids),
+
+    "unmatched_investment_company_ids":
+        len(investment_company_ids - company_ids),
+
+    "unmatched_investment_round_ids":
+        len(
+            set(investments["funding_round_permalink"])
+            - round_ids
+        ),
+
+    "companies_with_acquisition_records":
+        len(company_ids & acquisition_company_ids),
+
+    "unmatched_acquisition_company_ids":
+        len(acquisition_company_ids - company_ids)
+}
+
+display(
+    pd.DataFrame(
+        join_checks.items(),
+        columns=["check", "count"]
+    )
+)
+
+# Verify that investments reference the correct company
+round_lookup = rounds.set_index(
+    "funding_round_permalink"
+)["company_permalink"]
+
+mapped_company = investments[
+    "funding_round_permalink"
+].map(round_lookup)
+
+mismatch = (
+    mapped_company.notna()
+    & mapped_company.ne(investments["company_permalink"])
+)
+
+print(
+    "Investment-to-round company mismatches:",
+    int(mismatch.sum())
+)
+
+
+# Original index 11
+raw_funding = (
+    companies["funding_total_usd"]
+    .astype("string")
+    .str.strip()
+)
+
+numeric_funding = pd.to_numeric(
+    raw_funding.str.replace(",", "", regex=False),
+    errors="coerce"
+)
+
+hidden_missing = (
+    raw_funding.notna()
+    & numeric_funding.isna()
+)
+
+print("Total companies:", len(companies))
+
+print(
+    "Valid numerical funding values:",
+    numeric_funding.notna().sum()
+)
+
+print(
+    "Missing or non-numeric funding values:",
+    numeric_funding.isna().sum()
+)
+
+print(
+    "Missing percentage:",
+    round(numeric_funding.isna().mean() * 100, 2)
+)
+
+print("\nNon-numeric value distribution:")
+
+print(
+    raw_funding[hidden_missing]
+    .value_counts(dropna=False)
+    .head(20)
+)
+
+print("\nNegative funding values:")
+print(numeric_funding.lt(0).sum())
+
+print("\nZero funding values:")
+print(numeric_funding.eq(0).sum())
+
+print("\nFunding statistics:")
+display(numeric_funding.describe())
+
+
+# Original index 12
+print("Available funding round types:")
+
+display(
+    rounds["funding_round_type"]
+    .value_counts(dropna=False)
+)
+
+print("\nAvailable funding round codes:")
+
+display(
+    rounds["funding_round_code"]
+    .value_counts(dropna=False)
+)
+
+print("\nFunding round types by company status:")
+
+round_status = rounds.merge(
+    companies[["permalink", "status"]],
+    left_on="company_permalink",
+    right_on="permalink",
+    how="left",
+    validate="many_to_one"
+)
+
+display(
+    pd.crosstab(
+        round_status["funding_round_type"],
+        round_status["status"]
+    )
+)
+
+print("\nPotential IPO or closure event records:")
+
+event_mask = (
+    round_status["funding_round_type"]
+    .astype("string")
+    .str.contains(
+        r"ipo|public.offering|closed|closure|bankrupt|liquidat",
+        case=False,
+        na=False
+    )
+)
+
+display(
+    round_status.loc[
+        event_mask,
+        [
+            "company_permalink",
+            "status",
+            "funding_round_type",
+            "funded_at"
+        ]
+    ].head(20)
+)
+
+print(
+    "Potential matching event records:",
+    event_mask.sum()
+)
+
+
+# Original index 13
+SNAPSHOT_DATE = pd.Timestamp("2015-12-04")
+
+acq = acquisitions.copy()
+
+acq["acquisition_date"] = pd.to_datetime(
+    acq["acquired_at"],
+    errors="coerce",
+    format="mixed"
+)
+
+valid_acq = acq[
+    acq["acquisition_date"].notna()
+    & acq["acquisition_date"].le(SNAPSHOT_DATE)
+].copy()
+
+first_acquisition = (
+    valid_acq
+    .groupby("company_permalink")["acquisition_date"]
+    .min()
+)
+
+company_audit = companies.copy()
+
+company_audit["acquisition_date"] = (
+    company_audit["permalink"]
+    .map(first_acquisition)
+)
+
+company_audit["has_acquisition_date"] = (
+    company_audit["acquisition_date"].notna()
+)
+
+print("Acquisition-date availability by status:")
+
+display(
+    pd.crosstab(
+        company_audit["status"],
+        company_audit["has_acquisition_date"],
+        margins=True
+    )
+)
+
+acquired = company_audit[
+    company_audit["status"].eq("acquired")
+]
+
+print("\nAcquired companies:", len(acquired))
+
+print(
+    "With historical acquisition date:",
+    acquired["has_acquisition_date"].sum()
+)
+
+print(
+    "Without historical acquisition date:",
+    acquired["has_acquisition_date"].eq(False).sum()
+)
+
+print("\nAcquisition date examples:")
+
+display(
+    acquired[
+        ["permalink", "status", "acquisition_date"]
+    ].head(10)
+)
+
+
+# Original index 14
+cohort = companies.copy()
+
+cohort["first_funding_date"] = pd.to_datetime(
+    cohort["first_funding_at"],
+    errors="coerce",
+    format="mixed"
+)
+
+cohort["founded_date"] = pd.to_datetime(
+    cohort["founded_at"],
+    errors="coerce",
+    format="mixed"
+)
+
+cohort = cohort[
+    cohort["first_funding_date"].notna()
+    & cohort["first_funding_date"].le(SNAPSHOT_DATE)
+].copy()
+
+cohort["acquisition_date"] = (
+    cohort["permalink"].map(first_acquisition)
+)
+
+window_results = []
+
+for observation_months in [6, 12, 18]:
+
+    for followup_months in [12, 24, 36]:
+
+        prediction_date = (
+            cohort["first_funding_date"]
+            + pd.DateOffset(months=observation_months)
+        )
+
+        outcome_deadline = (
+            prediction_date
+            + pd.DateOffset(months=followup_months)
+        )
+
+        eligible = cohort[
+            outcome_deadline.le(SNAPSHOT_DATE)
+        ]
+
+        known_acquisitions = (
+            eligible["status"].eq("acquired")
+            & eligible["acquisition_date"].gt(
+                prediction_date.loc[eligible.index]
+            )
+            & eligible["acquisition_date"].le(
+                outcome_deadline.loc[eligible.index]
+            )
+        )
+
+        window_results.append({
+            "observation_months": observation_months,
+            "followup_months": followup_months,
+            "calendar_eligible": len(eligible),
+            "operating_status":
+                eligible["status"].eq("operating").sum(),
+            "acquired_status":
+                eligible["status"].eq("acquired").sum(),
+            "ipo_status":
+                eligible["status"].eq("ipo").sum(),
+            "closed_status":
+                eligible["status"].eq("closed").sum(),
+            "confirmed_acquisitions_in_window":
+                known_acquisitions.sum()
+        })
+
+window_df = pd.DataFrame(window_results)
+
+display(window_df)
+
+window_df.to_csv(
+    PROJECT_DIR / "results/audit/window_feasibility.csv",
+    index=False
+)
+
+
+# Original index 15
+cohort["first_funding_year"] = (
+    cohort["first_funding_date"].dt.year
+)
+
+yearly_distribution = pd.crosstab(
+    cohort["first_funding_year"],
+    cohort["status"]
+)
+
+yearly_distribution["total"] = (
+    yearly_distribution.sum(axis=1)
+)
+
+display(yearly_distribution)
+
+yearly_distribution.to_csv(
+    PROJECT_DIR / "results/audit/yearly_distribution.csv"
+)
+
+plot_data = yearly_distribution.loc[
+    yearly_distribution.index >= 2000
+].drop(
+    columns="total"
+)
+
+plot_data.plot(
+    kind="bar",
+    stacked=True,
+    figsize=(15, 6)
+)
+
+plt.title(
+    "Startup Status Distribution by First Funding Year"
+)
+
+plt.xlabel("First Funding Year")
+plt.ylabel("Number of Companies")
+plt.legend(title="Startup Status")
+plt.tight_layout()
+plt.show()
+
+
+# Original index 16
+!pip install -q kagglehub
+
+
+# Original index 17
+import kagglehub
+import shutil
+
+SUPPLEMENTARY_DIR = (
+    PROJECT_DIR / "data/raw/crunchbase2013"
+)
+
+SUPPLEMENTARY_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+download_path = Path(
+    kagglehub.dataset_download(
+        "mauriciocap/crunchbase2013"
+    )
+)
+
+print("Downloaded to:", download_path)
+
+shutil.copytree(
+    download_path,
+    SUPPLEMENTARY_DIR,
+    dirs_exist_ok=True
+)
+
+print("\nSupplementary dataset files:")
+
+for file in sorted(SUPPLEMENTARY_DIR.rglob("*")):
+
+    if file.is_file():
+
+        size_mb = file.stat().st_size / (1024 ** 2)
+
+        print(
+            f"{file.relative_to(SUPPLEMENTARY_DIR)}"
+            f" | {size_mb:.2f} MB"
+        )
+
+
+# Original index 18
+supplementary_files = {}
+
+for file in sorted(
+    SUPPLEMENTARY_DIR.rglob("*.csv")
+):
+
+    print("\n" + "=" * 70)
+    print("FILE:", file.name)
+    print("=" * 70)
+
+    try:
+
+        sample = pd.read_csv(
+            file,
+            nrows=5,
+            low_memory=False
+        )
+
+        supplementary_files[file.stem] = file
+
+        print("Number of columns:", len(sample.columns))
+
+        print("\nColumns:")
+        print(sample.columns.tolist())
+
+        print("\nSample records:")
+        display(sample)
+
+    except Exception as error:
+
+        print("Error reading file:", error)
+
+
+# Original index 19
+outcome_keywords = [
+    "closed",
+    "closure",
+    "ipo",
+    "public",
+    "acquired",
+    "acquisition",
+    "permalink",
+    "object_id",
+    "company_id",
+    "uuid",
+    "status"
+]
+
+supplementary_schema = []
+
+for name, file in supplementary_files.items():
+
+    columns = pd.read_csv(
+        file,
+        nrows=0
+    ).columns.tolist()
+
+    relevant_columns = [
+        col for col in columns
+        if any(
+            keyword in col.lower()
+            for keyword in outcome_keywords
+        )
+    ]
+
+    print("\n" + "=" * 70)
+    print("DATASET:", name)
+    print("=" * 70)
+
+    print("Relevant columns:", relevant_columns)
+
+    supplementary_schema.append({
+        "dataset": name,
+        "total_columns": len(columns),
+        "relevant_columns": relevant_columns
+    })
+
+supplementary_schema_df = pd.DataFrame(
+    supplementary_schema
+)
+
+display(supplementary_schema_df)
+
+
+# Original index 20
+outcome_date_audit = []
+
+for name, file in supplementary_files.items():
+
+    columns = pd.read_csv(
+        file,
+        nrows=0
+    ).columns.tolist()
+
+    date_columns = [
+        col for col in columns
+        if any(
+            keyword in col.lower()
+            for keyword in [
+                "closed_at",
+                "closed_on",
+                "ipo_date",
+                "public_at",
+                "public_on",
+                "acquired_at",
+                "acquired_on"
+            ]
+        )
+    ]
+
+    if not date_columns:
+        continue
+
+    df = pd.read_csv(
+        file,
+        usecols=date_columns,
+        low_memory=False
+    )
+
+    for col in date_columns:
+
+        parsed = pd.to_datetime(
+            df[col],
+            errors="coerce",
+            format="mixed"
+        )
+
+        outcome_date_audit.append({
+            "dataset": name,
+            "column": col,
+            "total_records": len(df),
+            "non_null": int(df[col].notna().sum()),
+            "valid_dates": int(parsed.notna().sum()),
+            "invalid_dates": int(
+                (df[col].notna() & parsed.isna()).sum()
+            ),
+            "earliest_date": str(parsed.min()),
+            "latest_date": str(parsed.max())
+        })
+
+supplementary_date_audit = pd.DataFrame(
+    outcome_date_audit
+)
+
+display(supplementary_date_audit)
+
+supplementary_date_audit.to_csv(
+    PROJECT_DIR /
+    "results/audit/supplementary_date_audit.csv",
+    index=False
+)
+
+
+# Original index 21
+!pip install -q gdown
+
+
+# Original index 22
+import gdown
+
+RELATIONAL_DIR = (
+    PROJECT_DIR / "data/raw/crunchbase2013_relational"
+)
+
+RELATIONAL_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+FOLDER_URL = (
+    "https://drive.google.com/drive/folders/"
+    "1DtKK2Y_vkZXZmcFR5XQJ6lIGfxG3XB3B"
+)
+
+downloaded_files = gdown.download_folder(
+    url=FOLDER_URL,
+    output=str(RELATIONAL_DIR),
+    quiet=False
+)
+
+print("\nDownloaded files:")
+
+for file in sorted(RELATIONAL_DIR.rglob("*")):
+
+    if file.is_file():
+
+        print(
+            f"{file.relative_to(RELATIONAL_DIR)}"
+            f" | {file.stat().st_size / 1024**2:.2f} MB"
+        )
+
+
+# Original index 23
+def read_csv_robust(file_path, **kwargs):
+
+    encodings = [
+        "utf-8-sig",
+        "cp1252",
+        "latin-1"
+    ]
+
+    for encoding in encodings:
+
+        try:
+
+            df = pd.read_csv(
+                file_path,
+                encoding=encoding,
+                low_memory=False,
+                **kwargs
+            )
+
+            print(
+                f"Successfully read {file_path.name}"
+                f" using {encoding}"
+            )
+
+            return df
+
+        except UnicodeDecodeError:
+            continue
+
+    raise ValueError(
+        f"Unable to decode {file_path.name}"
+    )
+
+
+# Original index 24
+relational_files = {}
+seen_hashes = set()
+
+for file in sorted(
+    RELATIONAL_DIR.rglob("*.csv")
+):
+
+    file_hash = calculate_sha256(file)
+
+    if file_hash in seen_hashes:
+
+        print("Skipping duplicate:", file.name)
+        continue
+
+    seen_hashes.add(file_hash)
+
+    print("\n" + "=" * 70)
+    print("FILE:", file.name)
+    print("=" * 70)
+
+    try:
+
+        sample = read_csv_robust(
+            file,
+            nrows=5
+        )
+
+        relational_files[file.stem] = file
+
+        print("Columns:", len(sample.columns))
+        print(sample.columns.tolist())
+
+        display(sample.head(3))
+
+    except Exception as error:
+
+        print("Error:", error)
+
+print("\nUnique CSV files registered:")
+
+print(list(relational_files.keys()))
+
+
+# Original index 25
+required_tables = {
+    "objects": {
+        "id",
+        "entity_type",
+        "permalink",
+        "closed_at"
+    },
+
+    "ipos": {
+        "object_id",
+        "public_at"
+    },
+
+    "acquisitions": {
+        "acquired_object_id",
+        "acquired_at"
+    }
+}
+
+identified_tables = {}
+
+for table_name, required_columns in required_tables.items():
+
+    candidates = []
+
+    for file_name, file_path in relational_files.items():
+
+        header = read_csv_robust(
+            file_path,
+            nrows=0
+        )
+
+        columns = set(header.columns)
+
+        if required_columns.issubset(columns):
+            candidates.append(file_path)
+
+    if len(candidates) == 1:
+
+        identified_tables[table_name] = candidates[0]
+
+        print(
+            f"{table_name}: FOUND - "
+            f"{candidates[0].name}"
+        )
+
+    elif len(candidates) > 1:
+
+        print(
+            f"{table_name}: MULTIPLE CANDIDATES"
+        )
+
+        print([str(p) for p in candidates])
+
+    else:
+
+        print(f"{table_name}: NOT FOUND")
+
+
+# Original index 26
+if "objects" in identified_tables:
+
+    objects_2013 = read_csv_robust(
+        identified_tables["objects"],
+        usecols=[
+            "id",
+            "entity_type",
+            "permalink",
+            "name",
+            "status",
+            "founded_at",
+            "closed_at"
+        ]
+    )
+
+    companies_2013 = objects_2013[
+        objects_2013["entity_type"]
+        .astype("string")
+        .str.strip()
+        .str.lower()
+        .eq("company")
+    ].copy()
+
+    companies_2013["closure_date"] = pd.to_datetime(
+        companies_2013["closed_at"],
+        errors="coerce",
+        format="mixed"
+    )
+
+    closed_2013 = companies_2013[
+        companies_2013["status"]
+        .astype("string")
+        .str.lower()
+        .eq("closed")
+    ]
+
+    print("Total objects:", len(objects_2013))
+    print("Company objects:", len(companies_2013))
+    print("Closed companies:", len(closed_2013))
+
+    print(
+        "Closed companies with valid closure dates:",
+        closed_2013["closure_date"].notna().sum()
+    )
+
+    print(
+        "Closed companies without valid closure dates:",
+        closed_2013["closure_date"].isna().sum()
+    )
+
+    print("\nStatus distribution:")
+
+    display(
+        companies_2013["status"]
+        .value_counts(dropna=False)
+    )
+
+else:
+
+    print("Objects table unavailable.")
+
+
+# Original index 27
+if "ipos" in identified_tables:
+
+    ipos_2013 = read_csv_robust(
+        identified_tables["ipos"]
+    )
+
+    ipos_2013["ipo_date"] = pd.to_datetime(
+        ipos_2013["public_at"],
+        errors="coerce",
+        format="mixed"
+    )
+
+    print("Total IPO records:", len(ipos_2013))
+
+    print(
+        "Valid IPO dates:",
+        ipos_2013["ipo_date"].notna().sum()
+    )
+
+    print(
+        "Missing or invalid IPO dates:",
+        ipos_2013["ipo_date"].isna().sum()
+    )
+
+    print("Earliest IPO:", ipos_2013["ipo_date"].min())
+    print("Latest IPO:", ipos_2013["ipo_date"].max())
+
+else:
+
+    print("IPO table unavailable.")
+
+
+# Original index 28
+import requests
+
+REPO = "mtwilliams/crunchbase-in-2013"
+
+api_url = (
+    f"https://api.github.com/repos/{REPO}"
+    "/git/trees/master?recursive=1"
+)
+
+response = requests.get(api_url, timeout=60)
+response.raise_for_status()
+
+repo_tree = response.json()["tree"]
+
+available_files = []
+
+for item in repo_tree:
+
+    if item["type"] == "blob":
+
+        available_files.append({
+            "file": item["path"],
+            "size_MB": round(
+                item.get("size", 0) / 1024**2,
+                3
+            )
+        })
+
+available_files_df = pd.DataFrame(
+    available_files
+)
+
+display(available_files_df)
+
+
+# Original index 29
+queries_url = (
+    "https://raw.githubusercontent.com/"
+    "mtwilliams/crunchbase-in-2013/"
+    "master/queries.yml"
+)
+
+response = requests.get(
+    queries_url,
+    timeout=60
+)
+
+response.raise_for_status()
+
+queries_text = response.text
+
+print(queries_text)
+
+
+# Original index 30
+keywords = [
+    "closed_at",
+    "closed_on",
+    "public_at",
+    "ipo_date",
+    "ipos",
+    "acquired_at",
+    "acquisitions",
+    "permalink",
+    "crunchbase_url"
+]
+
+for keyword in keywords:
+
+    matching_lines = [
+        line.strip()
+        for line in queries_text.splitlines()
+        if keyword.lower() in line.lower()
+    ]
+
+    print("\n" + "=" * 60)
+    print("KEYWORD:", keyword)
+    print("Matches:", len(matching_lines))
+
+    for line in matching_lines[:10]:
+        print(line)

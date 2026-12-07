@@ -1,0 +1,28 @@
+# Secrets and local environments
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+venv/
+.venv/
+/stigmergic_xrag/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# Research data and generated artifacts (review before sharing)
+data/
+results/
+reference_results/
+*.csv
+*.jsonl
+*.ipynb
+*.pkl
+*.joblib
+*.parquet
+*.sqlite*
+*.zip
+# Local documentation screenshots may contain private information
+docs/screenshots/
+.DS_Store
+Thumbs.db

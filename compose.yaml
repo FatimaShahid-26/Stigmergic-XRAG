@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: ./backend
+    image: stigmergic-xrag-backend:local
+    environment:
+      XRAG_RESULTS_DIR: /research/results
+    volumes:
+      - type: bind
+        source: ${XRAG_HOST_RESULTS_DIR:-../../Stigmergic-XRAG_Reproduction/results}
+        target: /research/results
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:5000:5000"
+  frontend:
+    build: ./frontend
+    image: stigmergic-xrag-frontend:local
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8080:80"

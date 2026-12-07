@@ -1,0 +1,14 @@
+# Recorded notebook versions (Python 3.13.18); install in an isolated runtime.
+numpy==2.4.6
+pandas==2.2.3
+scikit-learn==1.6.1
+xgboost==3.4.1
+# Remaining package versions were not recorded in the supplied notebook.
+scipy
+statsmodels
+matplotlib
+seaborn
+joblib
+tqdm
+openai
+ipython
