@@ -1,4 +1,4 @@
-"""Read-only explorer for saved Stigmergic-XRAG experiments. No inference calls."""
+"""Saved research explorer and opt-in startup inference API."""
 import csv
 import json
 import os
@@ -45,9 +45,14 @@ def missing(exc):
 def index():
     return send_from_directory(BASE.parent / 'frontend', 'index.html')
 
+@app.get('/predict')
+@app.get('/predict.html')
+def predictor_page():
+    return send_from_directory(BASE.parent / 'frontend', 'predict.html')
+
 @app.get('/assets/<path:name>')
 def assets(name):
-    if name not in ('style.css', 'app.js'):
+    if name not in ('style.css', 'app.js', 'predict.css', 'predict.js'):
         return jsonify(error='Not found'), 404
     return send_from_directory(BASE.parent / 'frontend', name)
 
@@ -98,6 +103,9 @@ def prediction():
 @app.get('/api/reliability')
 def reliability():
     return jsonify(repeat=read_json(REPEAT), cross=read_json(CROSS))
+
+from prediction_api import register_prediction_routes
+register_prediction_routes(app)
 
 if __name__ == '__main__':
     app.run(host=os.environ.get('XRAG_BIND_HOST','127.0.0.1'), port=int(os.environ.get('XRAG_PORT','5000')), debug=False)

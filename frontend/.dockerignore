@@ -1,6 +1,9 @@
 *
 !index.html
+!predict.html
 !style.css
 !app.js
+!predict.css
+!predict.js
 !nginx.conf
 !Dockerfile

@@ -1,9 +1,20 @@
 services:
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     image: stigmergic-xrag-backend:local
     environment:
       XRAG_RESULTS_DIR: /research/results
+      XRAG_INFERENCE_DIR: /app/artifacts/inference
+      XRAG_PREDICTION_CACHE_DIR: /app/artifacts/prediction_cache
+      XRAG_PROMPT_PATH: /app/configs/system_prompt.txt
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2048}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
     volumes:
       - type: bind
         source: ${XRAG_HOST_RESULTS_DIR:-../../Stigmergic-XRAG_Reproduction/results}
@@ -11,12 +22,23 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${XRAG_HOST_INFERENCE_DIR:-./artifacts/inference}
+        target: /app/artifacts/inference
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${XRAG_HOST_CACHE_DIR:-./artifacts/prediction_cache}
+        target: /app/artifacts/prediction_cache
+        bind:
+          create_host_path: false
     ports:
-      - "127.0.0.1:5000:5000"
+      - '127.0.0.1:5000:5000'
   frontend:
     build: ./frontend
     image: stigmergic-xrag-frontend:local
     depends_on:
       - backend
     ports:
-      - "127.0.0.1:8080:80"
+      - '127.0.0.1:8080:80'

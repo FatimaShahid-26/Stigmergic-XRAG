@@ -1,2 +1,19 @@
-"""Stigmergic-XRAG research pipeline, frozen exploratory revision."""
-from .pipeline import ResearchPipeline
+
+"""Stigmergic-XRAG research and prediction package."""
+
+__all__ = ["ResearchPipeline"]
+
+
+def __getattr__(name):
+
+    if name == "ResearchPipeline":
+
+        from .pipeline import ResearchPipeline
+
+        globals()["ResearchPipeline"] = ResearchPipeline
+
+        return ResearchPipeline
+
+    raise AttributeError(
+        f"module {__name__!r} has no attribute {name!r}"
+    )
