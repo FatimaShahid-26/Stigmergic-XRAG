@@ -29,3 +29,22 @@ Thumbs.db
 # Live prediction artifacts and private cache
 /artifacts/inference/
 /artifacts/prediction_cache/
+# PHP application generated files
+vendor/
+.phpunit.cache/
+.phpunit.result.cache
+
+# Node.js and Next.js generated files
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+next-env.d.ts
+
+# Ansible generated files
+*.retry
+
+# Private research deployment bundle
+/dataset/private-deployment/

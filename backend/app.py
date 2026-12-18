@@ -18,7 +18,7 @@ FILES = {
     'grounding': HUM + 'method_grounding_analysis/method_metrics.csv',
     'statistics': REV + 'final_paired_bootstrap.csv',
     'grounding-statistics': HUM + 'method_grounding_analysis/paired_comparisons.csv',
-    'citations': REV + 'explainability/explanation_citation_summary.csv',
+    'citations': REV + 'explanation_evaluation/explanation_citation_summary.csv',
 }
 PRED = REV + 'final_paired_predictions.csv'
 EVID = SEM + 'verified_semantic_inputs.jsonl'
