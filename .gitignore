@@ -48,3 +48,6 @@ next-env.d.ts
 
 # Private research deployment bundle
 /dataset/private-deployment/
+
+# PHP application persistent storage
+/backend-php/storage/
