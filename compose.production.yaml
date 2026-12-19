@@ -1,0 +1,168 @@
+name: xrag-production
+
+services:
+
+  research:
+
+    image: stigmergic-xrag-research:v1.0.0
+
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.production
+      target: production
+
+    environment:
+      XRAG_RESULTS_DIR: /research/results
+      XRAG_INFERENCE_DIR: /app/artifacts/inference
+      XRAG_PREDICTION_CACHE_DIR: /app/artifacts/prediction_cache
+      XRAG_PROMPT_PATH: /app/configs/system_prompt.txt
+
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2048}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
+
+    volumes:
+
+      - type: bind
+        source: ${XRAG_DEPLOY_RESULTS_DIR:-./dataset/private-deployment/results}
+        target: /research/results
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ${XRAG_DEPLOY_INFERENCE_DIR:-./dataset/private-deployment/inference}
+        target: /app/artifacts/inference
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - prediction-cache:/app/artifacts/prediction_cache
+
+    expose:
+      - "5000"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=5).close();
+          urllib.request.urlopen('http://127.0.0.1:5000/api/prediction-health', timeout=10).close()
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 30s
+
+    restart: unless-stopped
+
+    networks:
+      - xrag-network
+
+
+  php:
+
+    image: stigmergic-xrag-php:v1.0.0
+
+    build:
+      context: ./backend-php
+      dockerfile: Dockerfile
+      target: production
+
+    environment:
+      XRAG_RESEARCH_URL: http://research:5000
+      XRAG_DB_PATH: /app/storage/xrag.sqlite
+      XRAG_ALLOW_LIVE_LLM: ${XRAG_ALLOW_LIVE_LLM:-false}
+
+    volumes:
+      - application-database:/app/storage
+
+    expose:
+      - "80"
+
+    depends_on:
+      research:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - php
+        - -r
+        - >-
+          exit(
+          (json_decode(
+          @file_get_contents('http://127.0.0.1/api/health'),
+          true
+          )['status'] ?? '') === 'ready' ? 0 : 1
+          );
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+    restart: unless-stopped
+
+    networks:
+      - xrag-network
+
+
+  frontend:
+
+    image: stigmergic-xrag-frontend:v1.0.0
+
+    build:
+      context: ./frontend-next
+      dockerfile: Dockerfile
+      target: production
+
+    environment:
+      PHP_API_URL: http://php:80
+      NODE_ENV: production
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    ports:
+      - "${XRAG_DEPLOY_HOST:-127.0.0.1}:${XRAG_DEPLOY_PORT:-8082}:3000"
+
+    depends_on:
+      php:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/api/health')
+          .then(r => process.exit(r.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+    restart: unless-stopped
+
+    networks:
+      - xrag-network
+
+
+networks:
+
+  xrag-network:
+    driver: bridge
+
+
+volumes:
+
+  application-database:
+
+  prediction-cache:

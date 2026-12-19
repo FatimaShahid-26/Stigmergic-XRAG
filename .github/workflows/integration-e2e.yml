@@ -127,6 +127,126 @@ jobs:
             -p xrag-ci \
             down -v --remove-orphans
 
+  production-tests:
+
+    name: Production Image and Persistence Tests
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    needs:
+      - integration-tests
+
+    env:
+      XRAG_E2E_URL: http://127.0.0.1:13000
+
+    steps:
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v6
+
+
+      - name: Validate production configuration
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            config --quiet
+
+
+      - name: Build production images
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            build
+
+
+      - name: Generate synthetic inference artifacts
+
+        run: |
+          docker run --rm \
+            --network none \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace" \
+            --workdir /workspace \
+            stigmergic-xrag-research:v1.0.0 \
+            python -u tests/integration/create_fixtures.py
+
+
+      - name: Start production application
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            up -d --no-build --wait --wait-timeout 180
+
+
+      - name: Verify production containers
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            ps
+
+
+      - name: Run production end-to-end tests
+
+        run: |
+          python3 -u tests/integration/test_e2e.py
+
+
+      - name: Verify database persistence
+
+        run: |
+          python3 -u tests/integration/test_persistence.py
+
+
+      - name: Report production image sizes
+
+        run: |
+          docker images \
+            --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"
+
+
+      - name: Collect production container logs
+
+        if: always()
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            logs --no-color --tail=100
+
+      - name: Remove disposable production environment
+
+        if: always()
+
+        run: |
+          docker compose \
+            --env-file .env.example \
+            -p xrag-production-ci \
+            -f compose.production.yaml \
+            -f compose.production-ci.yaml \
+            down -v --remove-orphans
 
   quality-gate:
 
@@ -138,12 +258,16 @@ jobs:
       - backend
       - frontend
       - integration-tests
+      - production-tests
 
     steps:
 
       - name: Confirm successful quality checks
+
         run: |
           echo "PASS: Backend quality checks"
           echo "PASS: Frontend quality checks"
-          echo "PASS: Full-stack integration tests"
+          echo "PASS: Development integration tests"
+          echo "PASS: Production integration tests"
+          echo "PASS: Database persistence verification"
           echo "PASS: Application quality gate satisfied"

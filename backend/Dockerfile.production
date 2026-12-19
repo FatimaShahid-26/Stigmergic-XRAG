@@ -1,0 +1,86 @@
+# ============================================================
+# Stage 1: Python dependencies
+# ============================================================
+
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+RUN python -m venv /opt/venv
+
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY backend/requirements.txt ./requirements.txt
+
+RUN pip install --no-cache-dir \
+    -r requirements.txt \
+    gunicorn==27.0.1
+
+
+# ============================================================
+# Stage 2: Production research service
+# ============================================================
+
+FROM python:3.12-slim AS production
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    XRAG_BIND_HOST=0.0.0.0 \
+    XRAG_RESULTS_DIR=/research/results \
+    XRAG_INFERENCE_DIR=/app/artifacts/inference \
+    XRAG_PREDICTION_CACHE_DIR=/app/artifacts/prediction_cache \
+    XRAG_PROMPT_PATH=/app/configs/system_prompt.txt
+
+COPY --from=builder /opt/venv /opt/venv
+
+WORKDIR /app
+
+COPY backend/app.py \
+     backend/prediction_api.py \
+     /app/backend/
+
+COPY src/stigmergic_xrag/__init__.py \
+     /app/src/stigmergic_xrag/__init__.py
+
+COPY src/stigmergic_xrag/prediction/ \
+     /app/src/stigmergic_xrag/prediction/
+
+COPY configs/system_prompt.txt \
+     /app/configs/system_prompt.txt
+
+COPY frontend/index.html \
+     frontend/predict.html \
+     frontend/style.css \
+     frontend/app.js \
+     frontend/predict.css \
+     frontend/predict.js \
+     /app/frontend/
+
+RUN groupadd --gid 10001 xrag \
+    && useradd \
+        --uid 10001 \
+        --gid 10001 \
+        --create-home \
+        xrag \
+    && mkdir -p \
+        /app/artifacts/inference \
+        /app/artifacts/prediction_cache \
+        /research/results \
+    && chown -R xrag:xrag \
+        /app/artifacts
+
+USER xrag
+
+WORKDIR /app/backend
+
+EXPOSE 5000
+
+CMD ["gunicorn", \
+     "--bind", "0.0.0.0:5000", \
+     "--workers", "1", \
+     "--threads", "2", \
+     "--timeout", "120", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-", \
+     "app:app"]

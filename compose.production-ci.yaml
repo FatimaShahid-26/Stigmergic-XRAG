@@ -1,0 +1,36 @@
+services:
+
+  research:
+
+    environment:
+      GEMINI_API_KEY: ""
+
+    volumes: !override
+
+      - type: bind
+        source: ./artifacts/ci-fixtures/results
+        target: /research/results
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./artifacts/ci-fixtures/inference
+        target: /app/artifacts/inference
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - prediction-cache:/app/artifacts/prediction_cache
+
+
+  php:
+
+    environment:
+      XRAG_ALLOW_LIVE_LLM: "false"
+
+
+  frontend:
+
+    ports: !override
+      - "127.0.0.1:13000:3000"
