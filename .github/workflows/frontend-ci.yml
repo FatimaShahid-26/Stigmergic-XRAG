@@ -1,4 +1,4 @@
-﻿name: Frontend CI
+name: Frontend CI
 
 on:
   push:
@@ -70,4 +70,3 @@ jobs:
         run: |
           test -f .next/standalone/server.js
           echo "PASS: Next.js standalone production server generated"
-
