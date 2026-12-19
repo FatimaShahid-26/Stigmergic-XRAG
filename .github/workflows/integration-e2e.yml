@@ -1,0 +1,149 @@
+name: Full Stack Integration and E2E CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  backend:
+    name: Backend Quality Gate
+
+    uses: ./.github/workflows/backend-ci.yml
+
+
+  frontend:
+    name: Frontend Quality Gate
+
+    uses: ./.github/workflows/frontend-ci.yml
+
+
+  integration-tests:
+
+    name: Full Stack End-to-End Tests
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    needs:
+      - backend
+      - frontend
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+
+      - name: Verify Docker environment
+        run: |
+          docker --version
+          docker compose version
+          docker info --format '{{.ServerVersion}}'
+
+
+      - name: Validate integration Compose configuration
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            config --quiet
+
+
+      - name: Build independent application images
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            build research php
+
+
+      - name: Generate synthetic research fixtures
+        run: |
+          docker run --rm \
+            --network none \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace" \
+            --workdir /workspace \
+            stigmergic-xrag-research-integration:local \
+            python -u tests/integration/create_fixtures.py
+
+
+      - name: Start isolated integration environment
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            up -d --no-build
+
+
+      - name: Verify container status
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            ps -a
+
+
+      - name: Execute full-stack integration tests
+        env:
+          XRAG_E2E_URL: http://127.0.0.1:13000
+
+        run: |
+          python3 -u tests/integration/test_e2e.py
+
+
+      - name: Collect integration logs
+        if: always()
+
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            logs --no-color --tail=200
+
+
+      - name: Remove integration environment
+        if: always()
+
+        run: |
+          docker compose \
+            -f compose.integration.yaml \
+            -p xrag-ci \
+            down -v --remove-orphans
+
+
+  quality-gate:
+
+    name: Final Application Quality Gate
+
+    runs-on: ubuntu-latest
+
+    needs:
+      - backend
+      - frontend
+      - integration-tests
+
+    steps:
+
+      - name: Confirm successful quality checks
+        run: |
+          echo "PASS: Backend quality checks"
+          echo "PASS: Frontend quality checks"
+          echo "PASS: Full-stack integration tests"
+          echo "PASS: Application quality gate satisfied"

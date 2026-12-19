@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { predictionApi } from "../services/api.js";
@@ -303,4 +303,3 @@ export default function PredictionForm({ token }) {
         </>
     );
 }
-

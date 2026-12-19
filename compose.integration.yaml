@@ -1,0 +1,99 @@
+services:
+
+  research:
+    image: stigmergic-xrag-research-integration:local
+
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    environment:
+      XRAG_BIND_HOST: "0.0.0.0"
+      XRAG_RESULTS_DIR: /research/results
+      XRAG_INFERENCE_DIR: /app/artifacts/inference
+      XRAG_PREDICTION_CACHE_DIR: /tmp/xrag-cache
+      XRAG_PROMPT_PATH: /app/configs/system_prompt.txt
+      GEMINI_API_KEY: ""
+
+    volumes:
+      - ./artifacts/ci-fixtures/inference:/app/artifacts/inference:ro
+      - ./artifacts/ci-fixtures/results:/research/results:ro
+
+    networks:
+      - integration-network
+
+
+  php:
+    image: stigmergic-xrag-php-integration:local
+
+    build:
+      context: ./backend-php
+      dockerfile: Dockerfile
+      target: toolchain
+
+    working_dir: /app
+
+    environment:
+      XRAG_RESEARCH_URL: http://research:5000
+      XRAG_DB_PATH: /tmp/xrag-ci.sqlite
+      XRAG_ALLOW_LIVE_LLM: "false"
+
+    volumes:
+      - ./backend-php:/app
+      - /app/vendor
+
+    command:
+      - sh
+      - -c
+      - |
+        composer install --no-dev --no-interaction --prefer-dist &&
+        php bin/init-db.php &&
+        php -S 0.0.0.0:8000 -t public public/index.php
+
+    depends_on:
+      - research
+
+    networks:
+      - integration-network
+
+
+  frontend:
+    image: node:22-bookworm-slim
+
+    working_dir: /app
+
+    environment:
+      PHP_API_URL: http://php:8000
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    volumes:
+      - ./frontend-next:/app
+      - /app/node_modules
+      - /app/.next
+
+    command:
+      - sh
+      - -c
+      - |
+        npm ci &&
+        npm run build &&
+        mkdir -p .next/standalone/.next &&
+        cp -r .next/static .next/standalone/.next/ &&
+        if [ -d public ]; then cp -r public .next/standalone/; fi &&
+        node .next/standalone/server.js
+
+    ports:
+      - "127.0.0.1:13000:3000"
+
+    depends_on:
+      - php
+
+    networks:
+      - integration-network
+
+
+networks:
+  integration-network:
+    driver: bridge

@@ -51,3 +51,6 @@ next-env.d.ts
 
 # PHP application persistent storage
 /backend-php/storage/
+
+# Generated synthetic CI integration artifacts
+/artifacts/ci-fixtures/

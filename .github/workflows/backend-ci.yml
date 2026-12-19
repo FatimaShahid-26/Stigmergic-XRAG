@@ -1,0 +1,119 @@
+﻿name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+    paths:
+      - 'backend-php/**'
+      - 'backend/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'configs/**'
+      - 'frontend/**'
+      - '.github/workflows/backend-ci.yml'
+
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'backend-php/**'
+      - 'backend/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'configs/**'
+      - 'frontend/**'
+      - '.github/workflows/backend-ci.yml'
+
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  php-validation:
+    name: PHP backend validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build PHP development toolchain
+        run: |
+          docker build \
+            --target toolchain \
+            -t stigmergic-xrag-php-ci:local \
+            -f backend-php/Dockerfile \
+            backend-php
+
+      - name: Verify PHP and Composer versions
+        run: |
+          docker run --rm stigmergic-xrag-php-ci:local php --version
+          docker run --rm stigmergic-xrag-php-ci:local composer --version
+
+      - name: Install locked Composer dependencies
+        run: |
+          docker run --rm \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/backend-php,target=/app" \
+            stigmergic-xrag-php-ci:local \
+            composer install --no-interaction --prefer-dist --no-progress
+
+      - name: PHP syntax validation
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/backend-php,target=/app" \
+            stigmergic-xrag-php-ci:local \
+            sh -c 'find src public bin tests -name "*.php" -print0 | xargs -0 -n1 php -l'
+
+      - name: PHPUnit tests
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/backend-php,target=/app" \
+            stigmergic-xrag-php-ci:local \
+            composer test
+
+      - name: PHPStan static analysis
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/backend-php,target=/app" \
+            stigmergic-xrag-php-ci:local \
+            composer analyse
+
+  python-validation:
+    name: Python research service validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build Python research image
+        run: |
+          docker build \
+            -t stigmergic-xrag-python-ci:local \
+            -f backend/Dockerfile .
+
+      - name: Flask API tests
+        run: |
+          docker run --rm --network none \
+            stigmergic-xrag-python-ci:local \
+            python -m unittest -v test_app test_prediction_api
+
+      - name: Feature engineering tests
+        run: |
+          docker run --rm --network none \
+            stigmergic-xrag-python-ci:local \
+            python /app/tests/test_startup_features.py
+
+      - name: Mocked LLM tests
+        run: |
+          docker run --rm --network none \
+            stigmergic-xrag-python-ci:local \
+            python /app/tests/test_live_llm.py

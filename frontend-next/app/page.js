@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import AuthForm from "../components/AuthForm.js";
@@ -80,4 +80,3 @@ export default function Home() {
         </main>
     );
 }
-

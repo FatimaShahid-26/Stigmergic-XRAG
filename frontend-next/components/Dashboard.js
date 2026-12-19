@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import PredictionForm from "./PredictionForm.js";
@@ -230,8 +230,3 @@ function navigate(page) {
         </div>
     );
 }
-
-
-
-
-
