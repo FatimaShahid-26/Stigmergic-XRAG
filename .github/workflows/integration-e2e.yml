@@ -271,3 +271,30 @@ jobs:
           echo "PASS: Production integration tests"
           echo "PASS: Database persistence verification"
           echo "PASS: Application quality gate satisfied"
+
+      - name: Checkout tested commit
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v6
+
+      - name: Prepare gated source release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$(git ls-files -- .env .env.public frontend-next/.env.local artifacts/inference/ artifacts/prediction_cache/ dataset/private-deployment/)" ]; then
+            echo "ERROR: private deployment files are tracked by Git."
+            exit 1
+          fi
+          mkdir -p release
+          git rev-parse HEAD > release/commit-sha.txt
+          git archive --format=tar.gz --output=release/stigmergic-xrag-source.tar.gz HEAD
+          (cd release && sha256sum stigmergic-xrag-source.tar.gz > SHA256SUMS)
+
+      - name: Publish quality-gated deployment artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: xrag-deployment-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
