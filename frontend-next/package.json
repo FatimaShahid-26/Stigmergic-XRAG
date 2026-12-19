@@ -1,0 +1,27 @@
+{
+  "name": "stigmergic-xrag-frontend",
+  "version": "1.0.0",
+  "description": "Temporary development directory for the Next.js frontend.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3"
+  }
+}
