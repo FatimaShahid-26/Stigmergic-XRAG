@@ -1,0 +1,68 @@
+---
+- name: Configure monitoring utilities in Stigmergic-XRAG containers
+  hosts: containers
+  gather_facts: false
+  become: true
+  serial: 1
+
+  tasks:
+
+    - name: Install missing monitoring packages
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - docker
+          - exec
+          - --user
+          - "0"
+          - "{{ inventory_hostname }}"
+          - sh
+          - -c
+          - |
+            set -eu
+
+            missing=""
+
+            for pkg in procps iproute2; do
+              if ! dpkg-query -W -f='${Status}' "$pkg" \
+                  2>/dev/null | grep -qx "install ok installed"; then
+                missing="$missing $pkg"
+              fi
+            done
+
+            if [ -n "$missing" ]; then
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive \
+                apt-get install -y --no-install-recommends $missing
+
+              echo "MONITORING_PACKAGES_INSTALLED"
+            else
+              echo "MONITORING_PACKAGES_ALREADY_INSTALLED"
+            fi
+
+      register: monitoring_installation
+
+      changed_when: >
+        'MONITORING_PACKAGES_INSTALLED'
+        in monitoring_installation.stdout_lines
+
+    - name: Verify monitoring utilities
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --user
+          - "0"
+          - "{{ inventory_hostname }}"
+          - sh
+          - -c
+          - "ps --version && ss -V"
+
+      register: monitoring_verification
+      changed_when: false
+
+    - name: Display monitoring verification
+      ansible.builtin.debug:
+        msg:
+          - "Container: {{ inventory_hostname }}"
+          - "{{ monitoring_verification.stdout_lines }}"
