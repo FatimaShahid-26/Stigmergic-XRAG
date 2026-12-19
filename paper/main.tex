@@ -1,0 +1,2315 @@
+\documentclass[conference]{IEEEtran}
+
+% Mathematical notation
+\usepackage{amsmath,amssymb}
+
+% Figures and tables
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+
+% Algorithms
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% References and hyperlinks
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Stigmergic-XRAG: A Temporally Constrained
+Swarm Intelligence Framework for Explainable
+Retrieval-Augmented Startup Outcome Prediction}
+
+% Author details to be finalized
+\author{
+\IEEEauthorblockN{Fatima Shahid}
+\IEEEauthorblockA{
+Department of Creative Technologies\\
+Air University, Islamabad\\
+232037@students.au.edu.pk
+}
+}
+
+\maketitle
+
+\begin{abstract}
+
+Startup outcome prediction remains challenging due to
+incomplete historical information, class imbalance,
+temporal information leakage, and limited interpretability.
+This study presents Stigmergic-XRAG, a temporally
+constrained retrieval-augmented framework integrating
+Ant Colony Optimization (ACO) and large language models
+(LLMs) for explainable startup outcome classification.
+Historical context selection is formulated as a
+multi-objective subset optimization problem incorporating
+relevance, diversity, evidence quality, and historical
+outcome contrast. From 196,553 Crunchbase company records,
+a temporally constrained cohort of 1,654 companies was
+constructed, restricted to documented acquisition, IPO, or closure
+outcomes within a 36-month prediction horizon. The experimental
+evaluation incorporates
+conventional machine learning, alternative retrieval
+strategies, component ablations, and paired statistical
+comparisons. Initial ACO achieved a mean context fitness
+of 0.7364, compared with 0.6143 for similarity-based
+retrieval. However, improved fitness did not consistently
+translate into improved predictive performance. Across
+19 methods evaluated on 58 companies, expanded
+class-weighted logistic regression achieved the highest
+observed macro-F1 of 0.6037, while revised ACO achieved
+0.4987. None of the selected paired correctness comparisons was
+significant after multiple-comparison correction, and all paired
+macro-F1 bootstrap intervals included zero. An exploratory automated semantic assessment
+of 2,928 claims across 180 responses yielded an overall
+pooled grounding score of 85.65\%. Revised ACO significantly
+outperformed zero-shot inference in mean grounding
+(81.87\% versus 69.29\%), but remained below expanded
+similarity-based retrieval (92.25\%). A modular research pipeline and a containerized multi-tier
+web application integrating Next.js, PHP, and Python support
+computational reproducibility. Automated integration testing,
+AWS EC2 deployment, and idempotent Ansible configuration
+management demonstrate the feasibility of deploying the
+framework as an interactive research application.
+The findings emphasize the need to evaluate context
+optimization, predictive utility, and semantic grounding
+independently, providing a foundation for downstream-aligned
+retrieval optimization. Independent human validation and
+stricter temporal evaluation remain necessary.
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+Ant Colony Optimization,
+Retrieval-Augmented Generation,
+Large Language Models,
+Startup Outcome Prediction,
+Explainable Artificial Intelligence,
+Semantic Grounding,
+Temporal Evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:introduction}
+
+The identification of promising startups represents a
+challenging problem in entrepreneurial finance and venture
+capital decision-making. Unlike established organizations,
+early-stage companies frequently operate under uncertain
+market conditions, limited financial histories, evolving
+business models, and substantial information asymmetry.
+Investors must assess organizational potential using
+incomplete evidence concerning financial resources,
+development activities, professional relationships, and
+market opportunities. Although experienced decision-makers
+can incorporate qualitative information into investment
+assessments, such evaluations may be subjective, difficult
+to reproduce, and constrained by the volume of available
+information. Computational approaches to startup outcome
+prediction have consequently attracted increasing research
+interest as mechanisms for supporting systematic and
+evidence-informed decision-making
+\cite{capitalvx2021,startupmarket2023}.
+
+Machine learning has provided an important foundation
+for analyzing startup characteristics and predicting
+organizational outcomes. Historical company databases,
+particularly Crunchbase, enable researchers to investigate
+associations between funding activities, organizational
+development, investor participation, and eventual company
+outcomes. Existing studies have demonstrated the applicability
+of predictive classification techniques to startup selection
+and exit prediction while highlighting difficulties associated
+with imbalanced outcome distributions and the availability
+of reliable explanatory variables
+\cite{capitalvx2021,biasfree2021,park2024}.
+However, startup outcome prediction remains sensitive to
+the operational definition of success, the observation period,
+and the information available when a prediction is made.
+A model that retrospectively incorporates information
+accumulated after a decision point may achieve apparently
+strong predictive performance without providing an
+equivalent ability to forecast future outcomes
+\cite{leakage2026}.
+
+Another important consideration is the interpretability
+of predictive systems. Conventional classification
+algorithms can identify statistical patterns within
+structured company representations, but their outputs
+do not necessarily provide contextual explanations that
+are directly understandable to decision-makers.
+A predicted outcome alone offers limited insight into
+the historical evidence supporting that prediction or
+the uncertainty associated with incomplete observations.
+For applications involving consequential decisions,
+predictive performance must therefore be considered
+alongside the transparency and evidential support of
+the accompanying explanations.
+
+Large language models (LLMs) introduce an alternative
+mechanism for interpreting structured information and
+communicating predictive reasoning through natural
+language. Retrieval-augmented generation (RAG) can
+further support this process by supplying external
+evidence within the inference context. In startup
+prediction, historical companies with documented outcomes
+can serve as contextual examples against which the
+characteristics of a target company are examined.
+Recent research has explored the integration of
+retrieval-based language model architectures with
+venture capital prediction, illustrating the potential
+of combining external information with computational
+outcome assessment \cite{gaoxiao2024}.
+Nevertheless, the availability of retrieved evidence
+does not guarantee that a generated prediction is
+correct or that its accompanying explanation is
+supported by the supplied information
+\cite{gao2023citations}.
+
+The selection of appropriate historical evidence
+constitutes a central methodological challenge.
+Conventional similarity-based retrieval prioritizes
+individual examples according to their proximity to
+a target representation. Although such an approach
+provides a straightforward mechanism for identifying
+related observations, the resulting context may contain
+redundant examples, incomplete financial information,
+or a disproportionately represented historical outcome.
+Research on in-context learning has demonstrated the
+importance of example usefulness, coverage, and label
+bias when constructing prompts for language models
+\cite{rubin2022,gupta2023,fei2023}.
+Consequently, historical context selection can be
+formulated as a subset optimization problem in which
+multiple properties of the retrieved evidence are
+considered jointly.
+
+Ant Colony Optimization (ACO), inspired by the
+collective search behavior of biological ants,
+provides a population-based mechanism for exploring
+combinatorial solution spaces. Artificial pheromone
+reinforcement enables promising solution components
+to influence subsequent search decisions, while
+pheromone evaporation limits the persistence of
+historical search information \cite{dorigo1996}.
+Within a retrieval-augmented prediction framework,
+ACO can be adapted to select subsets of historical
+companies according to multiple criteria, including
+relevance, diversity, data quality, and historical
+outcome contrast. However, improving a predefined
+retrieval objective does not necessarily improve
+the downstream behavior of a language model.
+Previous research has identified limitations in
+conventional retrieval evaluation measures and
+emphasized the importance of assessing retrieved
+information through its contribution to subsequent
+generation tasks \cite{salemi2024}.
+This distinction motivates an empirical examination
+of whether swarm-based context optimization provides
+measurable predictive or explanatory advantages
+over simpler retrieval strategies.
+
+Temporal validity introduces an additional requirement
+for historical evidence selection. A historical
+company should not contribute outcome information
+that occurs after the target prediction date.
+Similarly, feature construction should exclude events
+that occur beyond the designated observation window.
+Nevertheless, an event occurrence date does not
+necessarily establish when that information became
+available to a decision-maker. These considerations
+require explicit temporal eligibility rules and
+transparent reporting of retrospective data limitations
+\cite{leakage2026}. In parallel, explanation evaluation
+must distinguish valid evidence references from
+actual semantic support. Automated grounding
+assessment can facilitate systematic evaluation
+of generated statements \cite{saadfalcon2024},
+although potential evaluator bias and the absence
+of independent human verification constrain the
+strength of resulting conclusions
+\cite{wang2024evaluators}.
+
+Motivated by these considerations, this study
+investigates Stigmergic-XRAG, a swarm-intelligence-driven
+framework that integrates temporally constrained
+historical evidence retrieval, multi-objective
+context optimization, and LLM-based startup outcome
+classification. Rather than assuming that a more
+complex retrieval strategy necessarily produces
+superior predictions, the study examines context
+optimization, predictive utility, and semantic
+grounding as distinct evaluation dimensions.
+Conventional machine learning models and alternative
+context-selection strategies provide comparative
+baselines, while ablation experiments investigate
+the contribution of individual optimization criteria
+and pheromone reinforcement. The evaluation focuses
+on companies with documented acquisition, initial
+public offering, or closure outcomes within a
+specified prediction horizon.
+
+The principal contributions of this study are:
+the development and evaluation of a temporally
+constrained historical retrieval framework for
+explainable startup outcome classification; the
+formulation of a multi-objective ACO-based
+context-selection mechanism incorporating relevance,
+diversity, data quality, and historical outcome
+contrast; a systematic comparative investigation
+of conventional machine learning, similarity-based
+retrieval, alternative optimization strategies,
+and multiple ACO configurations; an exploratory
+claim-level semantic grounding evaluation that
+distinguishes supported, contradicted, and
+insufficiently supported explanation content;
+and a reproducible multi-tier software implementation
+supported by an interactive research explorer,
+automated software and integration testing,
+version control, continuous integration,
+Docker-based orchestration, AWS cloud deployment,
+and Ansible configuration management. Collectively, these
+contributions enable an empirical investigation
+of the relationship between optimized retrieval
+fitness, downstream predictive performance,
+and explanation grounding without presupposing
+algorithmic superiority.
+
+\section{Literature Review}
+\label{sec:literature}
+
+\subsection{Machine Learning for Startup Outcome Prediction}
+
+Startup outcome prediction has increasingly been
+investigated through computational methods that
+identify relationships between organizational
+characteristics and subsequent business outcomes.
+The availability of structured entrepreneurial
+databases, particularly Crunchbase, has enabled
+researchers to examine financial activities,
+investment relationships, company development,
+and exit events at scale. Nevertheless, predicting
+startup outcomes remains challenging because of
+heterogeneous company characteristics, incomplete
+historical records, and differences in the
+operational definition of business success.
+
+Ross et al.~\cite{capitalvx2021} introduced
+CapitalVX, a machine learning framework for startup
+selection and exit prediction using historical
+venture capital information. Their approach
+distinguished successful exits, unsuccessful
+outcomes, and companies remaining privately held.
+This formulation demonstrates that startup
+prediction can extend beyond conventional binary
+classification. However, including operating or
+privately held companies introduces methodological
+questions regarding unresolved outcomes and the
+duration of the observation period.
+
+Zbikowski and Antosiuk~\cite{biasfree2021}
+investigated startup success prediction using
+Crunchbase data while emphasizing bias reduction
+in the construction of predictive datasets.
+Their work highlights the importance of selecting
+features that remain appropriate for the intended
+prediction scenario. Kim et al.~\cite{startupmarket2023}
+extended the investigation of startup performance
+by considering both internal organizational
+conditions and external environmental factors
+through multiple machine learning models.
+
+These studies demonstrate the relevance of
+structured financial and organizational information
+for predictive modeling. However, a conventional
+classifier does not necessarily provide a
+case-specific account of comparable historical
+companies or an evidence-grounded natural-language
+justification. Stigmergic-XRAG investigates this
+additional capability through historical peer
+retrieval and language model inference, while
+retaining conventional machine learning methods
+as competitive predictive baselines.
+
+\subsection{Data Quality, Class Imbalance, and Temporal Validity}
+
+Historical entrepreneurial databases frequently
+contain incomplete financial observations,
+irregular reporting practices, and unequal
+representations of different company outcomes.
+These characteristics can influence both model
+training and the interpretation of experimental
+results. Missing financial information, for
+example, should not automatically be interpreted
+as evidence of zero funding. Similarly, the
+absence of recorded organizational relationships
+does not establish the absence of real-world
+professional activity.
+
+Park et al.~\cite{park2024} investigated startup
+prediction under imbalanced data distributions
+using generative adversarial networks to address
+minority-class representation. Although synthetic
+oversampling provides one mechanism for handling
+imbalanced training populations, alternative
+approaches include class-weighted classification
+and evaluation metrics that account for
+class-specific performance.
+
+Missing-data handling constitutes another
+important methodological consideration. The
+nearest-neighbor imputation approach investigated
+by Troyanskaya et al.~\cite{troyanskaya2001}
+provides a foundation for estimating incomplete
+observations using relationships among available
+records. In the present study, median and
+nearest-neighbor imputation are evaluated within
+training-only preprocessing configurations.
+
+Beyond missingness and imbalance, information
+leakage can substantially distort predictive
+evaluation. Kaufman et al.~\cite{kaufman2012}
+formalized leakage as the introduction of
+information that would not legitimately be
+available for the intended prediction task.
+Kapoor and Narayanan~\cite{kapoor2023} further
+examined the implications of leakage for the
+reproducibility of machine-learning-based
+scientific research.
+
+Recent startup-specific research has reinforced
+the importance of this concern. A leakage-controlled
+evaluation of Crunchbase-derived datasets
+\cite{leakage2026} demonstrated that apparently
+strong discrimination can be inflated by
+inappropriate feature availability and evaluation
+procedures. Research examining record-creation
+timestamps has additionally identified the
+importance of distinguishing historical event
+occurrence from the time at which information
+was actually recorded \cite{lookahead2026}.
+
+These findings motivate explicit temporal
+constraints in Stigmergic-XRAG. The framework
+restricts feature construction and historical
+outcome eligibility using company-specific
+prediction dates and chronological partitions.
+Nevertheless, retrospective reporting remains
+a potential source of bias because event-date
+eligibility does not independently establish
+contemporaneous information availability.
+
+\subsection{Large Language Models and Retrieval-Augmented Generation}
+
+Large language models provide mechanisms for
+interpreting information and generating
+natural-language responses without requiring
+a separate task-specific output architecture
+for every application. Their use in predictive
+decision support, however, introduces concerns
+regarding unsupported reasoning, domain-specific
+knowledge, and the reliability of generated
+explanations.
+
+Lewis et al.~\cite{lewis2020} established a
+retrieval-augmented generation framework that
+combines parametric language model knowledge
+with retrieved external information.
+Karpukhin et al.~\cite{karpukhin2020} investigated
+dense retrieval for open-domain question
+answering, demonstrating the importance of
+representation-based evidence retrieval within
+language-oriented tasks.
+
+In financial prediction, the retrieved evidence
+need not consist exclusively of unstructured
+documents. Historical companies represented
+through structured attributes and documented
+outcomes can also provide contextual information
+for language model inference. This transforms
+retrieval into a mechanism for constructing
+case-based predictive prompts.
+
+Gao and Xiao~\cite{gaoxiao2024} investigated
+a GraphRAG-augmented multivariate time-series
+approach for startup success prediction.
+Their work represents a closely related
+direction combining retrieval-oriented language
+model architectures with entrepreneurial
+outcome assessment.
+
+More recently, CrunchLLM~\cite{crunchllm2026}
+has investigated the joint formulation of
+structured startup outcome classification
+and natural-language justification generation
+through a multitask language modeling approach.
+
+These studies establish that combining language
+models with startup prediction and explanatory
+output is an existing research direction.
+Stigmergic-XRAG therefore does not claim
+novelty solely through applying an LLM to
+entrepreneurial data. Instead, its methodological
+focus is the selection of temporally eligible
+historical evidence through swarm optimization
+and the separate evaluation of predictive
+performance and explanation grounding.
+
+\subsection{Swarm Intelligence and Ant Colony Optimization}
+
+Swarm intelligence investigates computational
+mechanisms inspired by decentralized collective
+behavior. Within this research area, Ant Colony
+Optimization provides a probabilistic approach
+to solving combinatorial optimization problems
+through interacting artificial agents.
+
+Dorigo et al.~\cite{dorigo1996} introduced Ant
+System, in which artificial ants construct
+candidate solutions using heuristic information
+and pheromone-mediated reinforcement.
+Dorigo and Gambardella~\cite{dorigo1997}
+subsequently developed Ant Colony System,
+extending cooperative search mechanisms for
+the traveling salesman problem.
+
+Stutzle and Hoos~\cite{stutzle2000} introduced
+the MAX--MIN Ant System, incorporating bounds
+on pheromone values to reduce excessive search
+concentration. Together, these developments
+provide a foundation for balancing exploitation
+of promising solution components with exploration
+of alternative configurations.
+
+Although classical ACO implementations frequently
+address routing and scheduling problems, its
+underlying search mechanism can also be adapted
+to subset selection. In a retrieval setting,
+artificial ants may construct groups of evidence
+items whose collective properties are evaluated
+through a predefined fitness function.
+
+Recent research on structure-aware GraphRAG
+has introduced hallucination-aware multi-objective
+ACO for selecting reasoning paths within evidence
+graphs \cite{hamoaco2026}. This approach demonstrates
+that swarm-based evidence optimization is already
+being investigated within retrieval-augmented
+language modeling.
+
+Stigmergic-XRAG differs in its optimization target.
+Rather than identifying multi-hop textual reasoning
+paths, it constructs fixed-size subsets of
+historical startup records from a temporally
+eligible candidate population. Its fitness
+function combines relevance, diversity, data
+quality, and historical outcome contrast.
+
+The effectiveness of pheromone reinforcement
+cannot be inferred solely from the presence
+of an ACO mechanism. Accordingly, the framework
+includes greedy, random-search, and pheromone-free
+comparators to investigate whether swarm-mediated
+search offers advantages beyond optimization
+through simpler strategies.
+
+\subsection{Context Selection and Downstream Predictive Utility}
+
+The effectiveness of retrieval-augmented inference
+depends not only on retrieving individually
+relevant observations but also on constructing
+an informative collective context. Independent
+similarity ranking can repeatedly select
+examples with overlapping characteristics,
+potentially reducing the diversity of information
+available to the language model.
+
+Carbonell and Goldstein~\cite{carbonell1998}
+introduced maximal marginal relevance (MMR),
+which balances relevance against redundancy
+during document reranking. This principle
+provides an established alternative to selecting
+evidence exclusively by similarity.
+
+Research on in-context learning has similarly
+investigated the selection of informative
+demonstrations. Rubin et al.~\cite{rubin2022}
+examined learned prompt retrieval based on
+the usefulness of examples to language model
+inference. Gupta et al.~\cite{gupta2023}
+investigated coverage-based example selection,
+emphasizing collective coverage rather than
+independent example relevance.
+
+Min et al.~\cite{min2022} examined the role
+of demonstrations in language model inference,
+highlighting the importance of understanding
+how example characteristics influence model
+behavior. Zhao et al.~\cite{zhao2021}
+investigated contextual calibration as a
+mechanism for mitigating biases introduced
+through few-shot prompts. Fei et al.~\cite{fei2023}
+further examined label biases associated
+with in-context classification.
+
+These observations are particularly relevant
+to startup prediction because retrieved
+historical examples contain explicit outcome
+labels. A context dominated by successful
+companies may influence the generated
+classification differently from a context
+containing comparable numbers of successful
+and failed companies. However, increasing
+outcome diversity does not necessarily preserve
+the predictive information associated with
+the original neighborhood distribution.
+
+The relationship between retrieval quality
+and downstream utility has also received
+direct investigation. Salemi and
+Zamani~\cite{salemi2024} proposed evaluating
+retrieved evidence through its contribution
+to language model task performance. Their
+work challenges the assumption that conventional
+retrieval quality measures adequately represent
+downstream effectiveness.
+
+The present study adopts this distinction
+by evaluating the internal ACO fitness
+objective separately from predictive metrics.
+It investigates whether optimizing relevance,
+diversity, data quality, and outcome contrast
+produces measurable improvements in prediction
+and explanation grounding, without assuming
+that improved optimization fitness necessarily
+establishes improved inference.
+
+\subsection{Explainability, Semantic Grounding, and Evaluator Reliability}
+
+Explainability is an important consideration
+when predictive systems are intended to
+support consequential decisions. Language
+models can communicate predictions through
+natural-language explanations, but fluent
+or apparently coherent reasoning does not
+guarantee factual support or establish that
+the explanation reflects the model's actual
+internal decision process.
+
+Gao et al.~\cite{gao2023citations} investigated
+the generation of language model responses
+with supporting citations. Their findings
+highlight the distinction between including
+references and ensuring that those references
+adequately support generated statements.
+
+Min et al.~\cite{min2023factscore} introduced
+FActScore, which decomposes generated text
+into atomic factual statements and evaluates
+their support against external evidence.
+This fine-grained evaluation principle
+motivates examining individual claims rather
+than assigning a single undifferentiated
+quality score to an entire explanation.
+
+Saad-Falcon et al.~\cite{saadfalcon2024}
+introduced ARES, an automated evaluation
+framework for retrieval-augmented generation.
+Their approach illustrates how systematic
+evaluation can distinguish multiple dimensions
+of retrieval and generation quality while
+using human annotations to support evaluation
+reliability.
+
+Automated language model evaluators,
+nevertheless, introduce their own methodological
+limitations. Wang et al.~\cite{wang2024evaluators}
+identified position bias when language models
+were employed to compare generated responses.
+Although their evaluation setting differs
+from independent claim-level classification,
+the findings demonstrate the need to
+investigate evaluator behavior rather than
+assume that automated judgments constitute
+objective ground truth.
+
+Stigmergic-XRAG therefore separates structural
+citation validity from semantic evidence
+support. Its exploratory grounding procedure
+categorizes predefined explanation claims
+as supported, contradicted, insufficiently
+supported, or not assessable.
+
+The evaluation additionally investigates
+repeatability under identical evaluator
+inputs. Agreement measurements, including
+Cohen's kappa \cite{cohen1960}, provide
+mechanisms for quantifying classification
+consistency. Nevertheless, repeatability
+does not establish semantic correctness
+or eliminate systematic evaluator bias.
+Independent human validation remains necessary
+to strengthen conclusions concerning explanation
+reliability.
+
+\subsection{Research Gap and Positioning}
+
+Existing research provides substantial
+foundations for machine learning-based startup
+prediction, leakage-aware evaluation, retrieval-
+augmented inference, swarm optimization, and
+claim-level factual assessment. These research
+directions overlap with individual components
+of Stigmergic-XRAG and establish that their
+combination requires careful methodological
+justification.
+
+The research question addressed in this study
+concerns the interaction between these
+components within a temporally constrained
+historical startup retrieval setting.
+Specifically, it investigates whether
+multi-objective ACO-based evidence selection
+provides additional predictive and explanatory
+utility compared with simpler context
+selection strategies.
+
+Rather than treating optimized retrieval
+fitness as sufficient evidence of framework
+effectiveness, the study evaluates context
+fitness, predictive performance, and semantic
+grounding independently. Competitive baselines,
+fitness-component ablations, pheromone-free
+comparisons, and paired statistical analyses
+are used to investigate these relationships.
+
+The resulting contribution is an integrated
+exploratory evaluation of swarm-optimized
+historical context selection for explainable
+startup outcome prediction. This positioning
+emphasizes empirical investigation and
+reproducibility rather than assuming
+methodological superiority or claiming that
+the constituent techniques have not previously
+been investigated.
+
+Table~\ref{tab:literature_comparison} summarizes
+the closely related studies and highlights the
+methodological distinctions of Stigmergic-XRAG.
+
+\begin{table*}[!t]
+\centering
+\caption{Comparative Analysis of Closely Related Research}
+\label{tab:literature_comparison}
+\small
+
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+
+\begin{tabular}{
+@{}
+>{\raggedright\arraybackslash}p{2.8cm}
+>{\raggedright\arraybackslash}p{3.1cm}
+>{\raggedright\arraybackslash}p{4.5cm}
+>{\raggedright\arraybackslash}p{5.5cm}
+@{}
+}
+
+\toprule
+
+\textbf{Study} &
+\textbf{Research domain} &
+\textbf{Principal approach} &
+\textbf{Distinction from the present study} \\
+
+\midrule
+
+Ross et al. (2021)
+\cite{capitalvx2021}
+&
+Startup exit prediction
+&
+Machine learning using structured historical
+venture capital information.
+&
+Stigmergic-XRAG additionally investigates
+optimized historical peer selection and
+LLM-generated explanations.
+\\[4pt]
+
+Zbikowski and Antosiuk (2021)
+\cite{biasfree2021}
+&
+Startup success prediction
+&
+Bias-aware predictive modeling using
+Crunchbase.
+&
+The present study introduces temporal
+historical context retrieval and evaluates
+semantic explanation grounding.
+\\[4pt]
+
+Park et al. (2024)
+\cite{park2024}
+&
+Imbalanced startup classification
+&
+Generative adversarial network-based
+imbalance handling.
+&
+The present study investigates class-weighted
+baselines and outcome contrast within
+retrieved historical contexts.
+\\[4pt]
+
+Gao and Xiao (2024)
+\cite{gaoxiao2024}
+&
+RAG-based startup prediction
+&
+GraphRAG-augmented multivariate
+time-series methodology.
+&
+Stigmergic-XRAG focuses on ACO-based
+selection of fixed-size historical peer
+subsets.
+\\[4pt]
+
+Salemi and Zamani (2024)
+\cite{salemi2024}
+&
+Retrieval evaluation
+&
+Evaluation of retrieved evidence through
+downstream language model utility.
+&
+The present study examines the mismatch
+between multi-objective ACO fitness and
+downstream startup prediction and grounding.
+\\[4pt]
+
+Gupta et al. (2023)
+\cite{gupta2023}
+&
+In-context learning
+&
+Coverage-based selection of informative
+examples.
+&
+Stigmergic-XRAG combines collective evidence
+selection with temporal eligibility,
+historical outcomes, and pheromone-based search.
+\\[4pt]
+
+Leakage-controlled evaluation (2026)
+\cite{leakage2026}
+&
+Temporal predictive validity
+&
+Leakage-controlled and calibration-oriented
+startup outcome evaluation.
+&
+The present study examines temporal
+constraints within historical retrieval
+and swarm-based context optimization.
+\\[4pt]
+
+CrunchLLM (2026)
+\cite{crunchllm2026}
+&
+LLM-based business reasoning
+&
+Multitask structured outcome prediction
+and natural-language justification.
+&
+Stigmergic-XRAG investigates retrieved
+historical context optimization without
+task-specific LLM fine-tuning.
+\\[4pt]
+
+HA-MOACO (2026)
+\cite{hamoaco2026}
+&
+Swarm-optimized GraphRAG
+&
+Multi-objective ACO for graph-based
+reasoning path selection.
+&
+The present study optimizes structured
+startup peer subsets and separately
+evaluates prediction and grounding.
+\\[4pt]
+
+Min et al. (2023)
+\cite{min2023factscore}
+&
+Factuality assessment
+&
+Atomic factual decomposition and
+evidence-support evaluation.
+&
+The present study applies an adapted
+claim-level assessment to historical
+startup prediction explanations.
+\\[4pt]
+
+Saad-Falcon et al. (2024)
+\cite{saadfalcon2024}
+&
+RAG evaluation
+&
+Automated retrieval and generation
+quality assessment.
+&
+The present study investigates claim-level
+grounding, paired method comparisons,
+and evaluator repeatability.
+\\
+
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\section{Dataset and Preprocessing}
+\label{sec:dataset}
+
+\subsection{Dataset and prediction task}
+The 2013 relational Crunchbase dataset contains 196,553 company records and seven relevant tables: objects, funding rounds, investments, milestones, relationships, acquisitions and IPOs. Crunchbase is widely used for startup prediction \cite{capitalvx2021,biasfree2021}. December 12, 2013 is the operational snapshot boundary inferred from available timestamps, not an independently verified publication date. Dates and USD funding amounts were standardized; invalid values were treated as missing, and duplicate investor--funding-round associations were removed. Missing amounts were distinguished from recorded zero-valued activity.
+
+The task distinguishes documented acquisition or IPO ($y_i=1$) from closure ($y_i=0$), conditional on companies having a documented resolved outcome within the prediction horizon. It does not estimate the unconditional probability of startup success. If $f_i$ is the first valid funding date, $t_i=f_i+12$ calendar months is the prediction date and $h_i=t_i+36$ calendar months is the outcome deadline. With documented outcome date $o_i$ and snapshot boundary $T_s$, eligibility requires
+\begin{equation}
+ t_i<o_i\le h_i\le T_s.
+ \label{eq:temporal_eligibility}
+\end{equation}
+Companies must also have valid funding and outcome dates and a single documented outcome type. Table~\ref{tab:cohort_funnel} reports the filtering stages; the resulting cohort comprises 984 successful and 670 failed companies (1,654 in total). The chronology is designed to reduce, not eliminate, leakage \cite{kaufman2012,kapoor2023}.
+
+\begin{table}[!t]
+\centering
+\caption{Temporal Cohort Construction}
+\label{tab:cohort_funnel}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Filtering stage} &
+\textbf{Total} &
+\textbf{Success} &
+\textbf{Failure} \\
+\midrule
+Resolved outcomes
+& 13,112 & 10,528 & 2,584 \\
+Valid outcome dates
+& 12,551 & 9,968 & 2,583 \\
+Valid funding history
+& 4,906 & 2,879 & 2,027 \\
+Single outcome type
+& 4,859 & 2,832 & 2,027 \\
+Outcome after prediction
+& 4,025 & 2,321 & 1,704 \\
+Complete follow-up
+& 3,012 & 1,855 & 1,157 \\
+\textbf{Within outcome horizon}
+& \textbf{1,654}
+& \textbf{984}
+& \textbf{670} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Historical feature representation}
+Features are constructed from events whose recorded occurrence dates are no later than the company's prediction date. Investments are associated with eligible funding rounds. The primary eight-dimensional representation is
+\begin{equation}
+ \mathbf{x}_i=[F_i,R_i,A_i,V_i,M_i,U_i,L_i,D_i],
+\end{equation}
+where $F_i$ is total known funding in USD, $R_i$ is the number of funding rounds, $A_i$ is age in years, $M_i$ is the milestone count and $L_i$ is the relationship count. Given founding date $b_i$ and distinct associated person count $P_i$, the derived variables are
+\begin{equation}
+ \begin{aligned}
+ A_i&=(t_i-b_i)/365.25, & V_i&=F_i/A_i,\\
+ U_i&=M_i/A_i, & D_i&=P_i/A_i.
+ \end{aligned}
+\end{equation}
+Date differences are expressed in days. Invalid ages and derived values with unavailable inputs or invalid denominators remain missing. Zero milestone or relationship counts denote absence of recorded activity, not absence of real-world activity.
+
+An alternative funding-centric representation retains the first four features and adds unique investors, average known funding-round size, investor density and time since the latest eligible funding round. Average funding-round size is $F_i/N_i^{\mathrm{known}}$ and investor density is the number of distinct investor--round participations divided by $R_i$. This alternative is included in conventional ML screening, whereas the primary representation is used for retrieval. The evidence-quality variables used in optimization are the fraction of eligible funding records with known amounts, $q_i^F=N_i^{\mathrm{known}}/N_i^{\mathrm{records}}$, and an indicator $q_i^A$ of valid company age. Additional indicators record the availability of milestones, relationships and investor records.
+
+\subsection{Preprocessing and chronological partitioning}
+Three preprocessing configurations were evaluated: P1 (median imputation and Min--Max scaling), P2 (logarithmic transformation, median imputation and Min--Max scaling), and P3 (logarithmic transformation, initial Min--Max scaling, distance-weighted five-neighbor imputation and final Min--Max scaling). Nearest-neighbor imputation is motivated by prior missing-data research \cite{troyanskaya2001}. P2 is retained for the principal retrieval experiments. For observed nonnegative features, $z_{ij}=\log(1+x_{ij})$; missing transformed values are replaced with training medians $m_j$. The resulting $\tilde z_{ij}$ is scaled as
+\begin{equation}
+ \hat{x}_{ij}=\frac{\tilde z_{ij}-a_j}{b_j-a_j},
+\end{equation}
+for nonconstant features, where $a_j,b_j$ are the imputed training extrema. All fitted parameters are estimated on historical training data only; evaluation observations may fall outside the training normalization interval.
+
+Let $T_0=$ January 1, 2010, and $T_1=$ January 1, 2011. The initial historical, expanded historical and temporal evaluation populations are defined respectively by
+\begin{align}
+ \mathcal H_0&=\{i:t_i<T_0,\ o_i<T_0,\ h_i<T_0\},\\
+ \mathcal H_1&=\{i:t_i<T_0,\ o_i<T_0\},\\
+ \mathcal T&=\{i:T_0\le t_i<T_1\}.
+\end{align}
+The initial split contains 239 training and 407 evaluation companies; 1,008 eligible companies are outside that split. Expanded eligibility increases the historical population to 630 by allowing already observed outcomes without requiring complete follow-up maturity. The initial historical population is a subset of the expanded historical population; neither overlaps the temporal evaluation population. Table~\ref{tab:split_distribution} summarizes the sample sizes and class distributions. The paired LLM analysis uses 58 complete cases, and grounding uses an outcome-stratified subset of 20 companies.
+
+\begin{table}[!t]
+\centering
+\caption{Experimental Population Distributions}
+\label{tab:split_distribution}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Population} &
+\textbf{Total} &
+\textbf{Success} &
+\textbf{Failure} \\
+\midrule
+
+Eligible cohort
+& 1,654 & 984 & 670 \\
+
+Initial historical
+& 239 & 206 & 33 \\
+
+Expanded historical
+& 630 & 474 & 156 \\
+
+Temporal evaluation
+& 407 & 187 & 220 \\
+
+Paired LLM evaluation
+& 58 & 25 & 33 \\
+
+Semantic evaluation
+& 20 & 9 & 11 \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Information-availability audit}
+Occurrence dates alone do not establish when historical information was available \cite{lookahead2026}. An additional audit required both $d_e\le t_i$ and $c_e<t_i$, where $d_e$ is event occurrence and $c_e$ is record creation. Company-level coverage decreased from 100.00\% to 44.38\% for funding, 5.44\% to 3.87\% for milestones and 52.48\% to 13.66\% for relationships. The principal experiments use occurrence-date eligibility; strict creation-date predictive experiments were not conducted. Retrospective reporting bias remains possible, as does preferential inclusion of early-resolving outcomes under expanded eligibility.
+
+\section{Proposed Stigmergic-XRAG Framework}
+\label{sec:methodology}
+
+\subsection{Historical retrieval and candidate graph}
+Stigmergic-XRAG combines case-based retrieval \cite{lewis2020}, pheromone-mediated optimization \cite{dorigo1996,dorigo1997} and LLM inference. ACO selects evidence rather than directly predicting the outcome. For a preprocessed target vector $\mathbf q$ and historical company $i$, the initial relevance is
+\begin{equation}
+ d_E(\mathbf q,i)=\|\mathbf q-\hat{\mathbf x}_i\|_2,
+ \qquad s_E=\frac{1}{1+d_E}.
+\end{equation}
+Only historical companies with documented outcomes before the target prediction date are eligible; the target itself is excluded. The top $K_r=50$ candidates form $\mathcal C_q$. A fully connected computational graph associates each candidate with relevance, quality and historical label, and each pair with a diversity value and pheromone strength. Edges represent computational co-selection, not actual business relationships. Pairwise diversity is $\delta_{ij}=d_{ij}/(1+d_{ij})$, where $d_{ij}=\|\hat{\mathbf x}_i-\hat{\mathbf x}_j\|_2$ and $\delta_{ii}=0$.
+
+\subsection{Multi-criteria fitness}
+The search selects an unordered subset $S\subseteq\mathcal C_q$ of $K_c=10$ unique candidates, from $\binom{50}{10}=10,272,278,170$ possible subsets. Four complementary criteria are defined as follows:
+\begin{align}
+ R(S)&=\frac{1}{|S|}\sum_{i\in S}s_i,\\
+ D(S)&=\frac{2}{|S|(|S|-1)}\sum_{i<j;\ i,j\in S}\delta_{ij},\\
+ Q(S)&=\frac{1}{|S|}\sum_{i\in S}\frac{q_i^F+q_i^A}{2},\\
+ C(S)&=-p_S\log_2p_S-(1-p_S)\log_2(1-p_S),
+\end{align}
+where $p_S=|S|^{-1}\sum_{i\in S}y_i$, $0\log_2 0=0$ and $D(S)=0$ for singleton contexts. Relevance measures similarity to the target, diversity reduces redundancy \cite{carbonell1998}, quality favors more complete records, and binary entropy encourages historical outcome contrast. The latter responds to contextual label imbalance \cite{zhao2021,fei2023}, although balancing labels may alter useful neighborhood outcome distributions.
+
+The scalarized objective is
+\begin{equation}
+ \begin{aligned}
+ J(S)&=0.40R(S)+0.20D(S)\\
+ &\quad+0.15Q(S)+0.25C(S),\\
+ S^*&\in\arg\max_{S\subseteq\mathcal C_q,\ |S|=10}J(S).
+ \end{aligned}
+ \label{eq:combined_fitness}
+\end{equation}
+This is a weighted multi-criteria objective rather than Pareto-front optimization. Its weights define operational context quality and are not a theoretical guarantee of predictive utility.
+
+\subsection{Stigmergic search}
+For each target, a fresh $K_r\times K_r$ pheromone matrix is initialized to one. An ant constructs a partial subset $S_a$, assessing every unselected candidate $j$ through $\eta_j=J(S_a\cup\{j\})$. Pheromone is averaged across previously selected candidates, with $\bar\tau_j=1$ if $S_a=\emptyset$ and $\bar\tau_j=|S_a|^{-1}\sum_{i\in S_a}\tau_{ij}$ otherwise. Candidate selection uses
+\begin{equation}
+ u_j=\bar\tau_j^{\alpha}\max(\eta_j,10^{-12})^{\beta},\qquad
+ P(j\mid S_a)=\frac{u_j}{\sum_{\ell\in\mathcal C_q\setminus S_a}u_\ell}.
+ \label{eq:selection_probability}
+\end{equation}
+Sampling proceeds without replacement until ten peers have been selected. At each iteration, the three highest-fitness ants reinforce co-selected candidate pairs. With elite set $\mathcal A_e$, evaporation $\rho$ and deposit coefficient $\kappa$, the update is
+\begin{equation}
+ \begin{aligned}
+ \tau_{ij}'&=(1-\rho)\tau_{ij}+\kappa\sum_{a\in\mathcal A_e}
+ J(S_a)\mathbb I[i,j\in S_a],\\
+ \tau_{ij}^{+}&=\operatorname{clip}(\tau_{ij}',\tau_{\min},\tau_{\max}),
+ \quad i\ne j.
+ \end{aligned}
+\end{equation}
+Diagonal entries are reset to one after clipping. The bounding mechanism follows the general motivation of MAX--MIN Ant System \cite{stutzle2000}. The best observed subset is retained across iterations and sorted by retrieval rank for serialization; no global optimality guarantee is claimed. Algorithm~\ref{alg:stigmergic_aco} summarizes the procedure. The initial and tuned configurations are reported in Table~\ref{tab:aco_parameters}.
+
+\begin{algorithm}[!t]
+\caption{Stigmergic historical context selection}
+\label{alg:stigmergic_aco}
+\small
+\begin{algorithmic}[1]
+\Require $\mathcal C_q,J,K_c$, ant count $A$, iterations $T$, elite count $E$
+\State $\tau\gets\mathbf{1}$; $J^*\gets-\infty$; $S^*\gets\emptyset$
+\For{$t=1,\dots,T$}
+ \For{$a=1,\dots,A$}
+  \State $S_a\gets\emptyset$
+  \While{$|S_a|<K_c$}
+   \State Evaluate partial fitness and pheromone for remaining candidates
+   \State Sample $j$ using Eq.~\eqref{eq:selection_probability}
+   \State $S_a\gets S_a\cup\{j\}$
+  \EndWhile
+  \If{$J(S_a)>J^*$}
+   \State $S^*\gets S_a$; $J^*\gets J(S_a)$
+  \EndIf
+ \EndFor
+ \State Select $E$ elite ants; evaporate and reinforce pheromone
+ \State Clip pheromone and reset diagonal to one
+\EndFor
+\State \Return $S^*$ sorted by retrieval rank
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[!t]
+\centering
+\caption{ACO Hyperparameter Configurations}
+\label{tab:aco_parameters}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lcc@{}}
+\toprule
+
+\textbf{Parameter} &
+\textbf{Initial} &
+\textbf{Tuned} \\
+
+\midrule
+
+Number of ants & 15 & 30 \\
+Iterations & 20 & 50 \\
+Pheromone influence $\alpha$ & 1.0 & 4.0 \\
+Heuristic influence $\beta$ & 2.0 & 10.0 \\
+Evaporation $\rho$ & 0.20 & 0.20 \\
+Deposit coefficient $\kappa$ & 1.0 & 1.0 \\
+Elite ants & 3 & 3 \\
+Minimum pheromone & 0.05 & 0.05 \\
+Maximum pheromone & 5.00 & 5.00 \\
+Candidate pool size & 50 & 50 \\
+Context size & 10 & 10 \\
+Base random seed & 42 & 42 \\
+\midrule
+
+Completed solutions per run &
+300 & 1,500 \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+With precomputed pairwise diversity, candidate distance calculation costs $O(N_hd)$ and diversity matrix construction $O(K_r^2d)$, where $N_h$ is the historical population and $d=8$. The original and tuned search budgets construct 300 and 1,500 complete subsets, respectively, excluding intermediate partial-context evaluations. Neither budget approaches exhaustive subset enumeration.
+
+\subsection{Predictive relevance and revised architecture}
+The revised configuration uses a class-weighted logistic regression fitted exclusively on historical data to estimate predictive feature weights. For coefficient $\theta_j$, the normalized weight is
+\begin{equation}
+ \omega_j=0.80\frac{|\theta_j|}{\sum_\ell|\theta_\ell|}+\frac{0.20}{d}.
+\end{equation}
+The uniform contribution retains information from all dimensions. Predictive distance and blended relevance are
+\begin{align}
+ d_P&=\sqrt{d\sum_j\omega_j(q_j-\hat{x}_{ij})^2},\\
+ s_P&=(1+d_P)^{-1},\qquad s_\lambda=0.75s_E+0.25s_P.
+\end{align}
+The blend is used both for candidate ranking and the relevance component of fitness; pairwise diversity remains Euclidean. These coefficients estimate predictive association, not causality. The revised architecture combines expanded historical eligibility, tuned ACO and blended predictive relevance, retaining P2, the same context size and fitness weights. Intermediate variants allow descriptive comparison of each modification.
+
+\subsection{Evidence-augmented inference}
+The selected peers are serialized in retrieval-rank order as anonymized evidence E01--E10 with raw interpretable features, funding coverage and documented historical outcomes. The target outcome is excluded. Missing values are serialized as null, non-count numerical features rounded to four decimal places, and activity counts represented as integers. Thus the LLM does not receive imputed or normalized feature vectors. A fixed system instruction defines success and failure, missingness semantics, the 36-month prediction horizon, evidence-only justification and the requirement not to infer outcomes by simple peer majority or invent business attributes. Zero-shot receives the same target information but no historical peers.
+
+The prediction model is identified in the experiment by \texttt{gemini-3.5-flash-lite}, with temperature zero and a 2,048-token completion limit; no task-specific fine-tuning is performed. The output schema contains the binary prediction, explanation, declared evidence identifiers and limitations. Responses are parsed for valid fields, permitted labels and citations. Citation validity establishes reference availability, not semantic support. Prediction accuracy, structural citation properties and semantic grounding are evaluated separately.
+
+\section{Experimental Setup}
+\label{sec:experimental_setup}
+
+\subsection{Evaluation questions and comparison design}
+The evaluation addresses six questions: (RQ1) comparative predictive performance; (RQ2) context optimization effectiveness relative to simpler selectors; (RQ3) contribution of fitness components and pheromone reinforcement; (RQ4) alignment between optimized fitness and downstream prediction; (RQ5) semantic support of generated explanations; and (RQ6) automated evaluator repeatability. Conventional screening and initial optimization use 407 temporal evaluation companies. Numerical development uses earlier chronological folds, whereas the initial and revised LLM comparisons share 58 complete cases. The latter reuse enables paired comparisons but is exploratory, not an independent confirmatory test.
+
+\subsection{Conventional and retrieval baselines}
+Nine conventional classifiers are evaluated: majority, logistic regression (LR), weighted LR, uniform and distance-weighted KNN, Random Forest (RF), weighted RF, XGBoost (XGB) and weighted XGB \cite{breiman2001,chen2016}. Two feature representations and three preprocessing variants yield 54 configurations and 21,978 predictions. LR uses $C=1$ and 2,000 iterations; KNN uses five neighbors and Euclidean distance. RF uses 200 trees, depth five and minimum leaf size five; XGB uses 100 estimators, depth three, learning rate 0.05, row and feature subsampling 0.8 and L2 penalty 1.0. Applicable random seeds are 42. Balanced LR and RF weights are $N/(2N_c)$, where $N_c$ is the training class count. XGB scales the positive success class by $N_{\mathrm{failure}}/N_{\mathrm{success}}$. In the initial historical population these quantities give failure and success weights of 3.6212 and 0.5801, and XGB positive-class weight 0.1602.
+
+The seven initial context selectors use the same top-50 candidates and ten-peer context size: Top10, Random10, greedy incremental fitness maximization, maximal marginal relevance (MMR) \cite{carbonell1998}, random search, ACO without pheromone and full ACO. Random search retains the best of a matched complete-subset budget; the pheromone-free comparator disables reinforcement but retains probabilistic heuristic construction. Each fitness ablation removes one component, renormalizes the remaining weights, and assesses resulting contexts against the original common objective. This prevents comparing scores from different objective definitions as though they were identical.
+
+\subsection{Chronological development and final methods}
+Primary development uses 2008 and 2009 folds (140/148 and 347/45 training/validation companies), with a 2007 sensitivity fold (50/198) containing only two training failures. The 193 primary validation companies are divided into 40 screening and 153 verification cases. Experiments vary search budgets, pheromone and heuristic influence, evaporation, bounds, fitness weights, local search and predictive relevance. Local search is not retained. The predictive relevance proxy is similarity-weighted historical voting rather than LLM inference.
+
+The initial LLM comparison produces 464 paired predictions from eight configurations (seven selectors and zero-shot). The final comparison uses the same 58 companies and nine LLM configurations: ZeroShot; Original Top10 and Original ACO on the 239-company population; Expanded Top10 and Expanded Original ACO on the 630-company population; Tuned ACO (expanded, Euclidean, tuned parameters); and Revised Greedy, Revised ACO-NoPheromone and Revised ACO (expanded, predictive blend, tuned search where applicable). A total of 174 original predictions are reused and 348 new predictions added, yielding 522 records. The unified comparison adds the nine original ML classifiers and expanded weighted LR, all using primary features and P2, for 19 methods and 1,102 paired predictions.
+
+\subsection{Predictive metrics and inference uncertainty}
+Macro-F1 is the primary metric; accuracy, class-specific precision and recall, balanced accuracy and Matthews correlation coefficient (MCC) \cite{chicco2020} are complementary. For class $c$, $P_c=TP_c/(TP_c+FP_c)$, $R_c=TP_c/(TP_c+FN_c)$ and $F1_c=2P_cR_c/(P_c+R_c)$. Macro-F1 and balanced accuracy are the respective classwise averages of F1 and recall. Accuracy is the proportion of correct predictions, and
+\begin{equation}
+ \begin{aligned}\mathrm{MCC}&=(TP\,TN-FP\,FN)/\sqrt{B},\\ B&=(TP+FP)(TP+FN)\\ &\quad\times(TN+FP)(TN+FN).\end{aligned}
+\end{equation}
+Undefined metrics are assigned zero by the evaluation implementation.
+
+Uncertainty is estimated using 5,000 outcome-stratified bootstrap replicates with seed 42 \cite{efron1979}. Percentile intervals use the 2.5th and 97.5th percentiles. For paired macro-F1 differences, identical resampled companies are used for both methods. Exact two-sided McNemar tests \cite{mcnemar1947} assess discordant paired correctness, not macro-F1 differences: for discordant counts $b,c$, the probability is $\min(1,2\sum_{k=0}^{\min(b,c)}\binom{b+c}{k}2^{-(b+c)})$. Holm correction \cite{holm1979} controls multiplicity across 13 selected comparisons at $\alpha=0.05$. Bootstrap intervals are unadjusted. Explanation evaluation uses the protocol in Section~\ref{sec:explainability}.
+
+\section{Results and Statistical Analysis}
+\label{sec:results}
+
+\subsection{Conventional screening and historical retrieval}
+On the full 407-company temporal evaluation set, weighted LR achieves macro-F1 0.6279 using the primary representation and P2, followed by weighted XGB (0.5794) and weighted RF (0.5365). Weighted LR has accuracy 0.6290 and failure recall 0.6318. Unweighted LR and RF predict only the historical majority class and consequently achieve zero failure recall. The alternative funding-centric representation with P3 and weighted LR reaches 0.6356 macro-F1 in the broader screening. The primary representation and P2 remain fixed for the principal retrieval comparisons.
+
+
+
+Table~\ref{tab:baseline_results} details the nine conventional classifiers for the primary feature representation and P2 on the full temporal evaluation set.
+
+\begin{table}[!t]
+\centering
+\caption{Conventional ML Performance on 407 Companies}
+\label{tab:baseline_results}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+
+\textbf{Model} &
+\textbf{Acc.} &
+\textbf{F1} &
+\textbf{FR} &
+\textbf{MCC} \\
+
+\midrule
+
+Weighted LR
+& 0.6290 & \textbf{0.6279} & 0.6318 & 0.2567 \\
+
+Weighted XGB
+& 0.5799 & 0.5794 & 0.5045 & 0.1744 \\
+
+Weighted RF
+& 0.5405 & 0.5365 & 0.4136 & 0.1070 \\
+
+Weighted KNN
+& 0.4644 & 0.3528 & 0.0455 & 0.0065 \\
+
+KNN
+& 0.4595 & 0.3298 & 0.0182 & -0.0115 \\
+
+XGBoost
+& 0.4619 & 0.3237 & 0.0091 & 0.0218 \\
+
+Majority
+& 0.4595 & 0.3148 & 0.0000 & 0.0000 \\
+
+Logistic Reg.
+& 0.4595 & 0.3148 & 0.0000 & 0.0000 \\
+
+Random Forest
+& 0.4595 & 0.3148 & 0.0000 & 0.0000 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+Acc.: accuracy; F1: macro-F1;
+FR: failure recall; MCC: Matthews correlation
+coefficient.}
+
+\end{table}
+
+The initial retrieval yields 20,350 candidate records. Each top-50 pool contains both classes, but averages only 8.3194 failed peers; 59 pools contain fewer than five. Top10 contexts average 1.7052 failed peers and contain both outcome classes in only 330 of 407 cases (81.08\%). This documents substantial historical label imbalance and motivates, but does not independently validate, the contrast criterion.
+
+\subsection{Context optimization and ablation (RQ2--RQ3)}
+Table~\ref{tab:optimization_results} compares selectors under the common full objective. ACO improves mean fitness from 0.6143 for Top10 to 0.7364 (approximately 19.9\% relative), and all ACO contexts contain both classes. Full ACO outperforms random search on 405 of 407 companies and pheromone-free ACO on 401. Nevertheless, greedy selection obtains 0.7442, exceeds initial ACO for all 407 companies and requires only 0.0014 s on average compared with 0.0400 s for ACO. Thus pheromone reinforcement improves the specified search relative to its ablation, but the more complex optimizer does not outperform the strongest simpler comparator.
+
+\begin{table}[!t]
+\centering
+\caption{Initial Context Optimization Results}
+\label{tab:optimization_results}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+
+\toprule
+
+\textbf{Method} &
+\textbf{Fitness} &
+\textbf{Failed} &
+\textbf{Time (s)} \\
+
+\midrule
+
+Greedy
+& \textbf{0.7442} & 4.6044 & 0.0014 \\
+
+ACO
+& 0.7364 & 4.5479 & 0.0400 \\
+
+ACO-NoPheromone
+& 0.7196 & 4.0418 & 0.0354 \\
+
+Random Search
+& 0.7164 & 4.0418 & 0.0065 \\
+
+Top10
+& 0.6143 & 1.7052 & $<0.0001$ \\
+
+MMR
+& 0.6120 & 1.5504 & 0.0004 \\
+
+Random10
+& 0.5928 & 1.6437 & 0.0002 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+Failed: mean number of historical failed
+companies per ten-company context.
+Time: mean recorded selection runtime.}
+
+\end{table}
+
+Table~\ref{tab:fitness_ablation_results} shows the effect of individual components. Removing contrast reduces mean common-objective fitness to 0.6409 and failed peers from 4.5479 to 1.6462. Removing quality decreases the quality component from 0.9593 to 0.7993; removing diversity decreases diversity from 0.2472 to 0.2259; removing relevance decreases relevance from 0.7458 to 0.7223. These changes establish sensitivity to the specified objective, not downstream predictive improvements from each component.
+
+\begin{table}[!t]
+\centering
+\caption{Fitness Component Ablation Results}
+\label{tab:fitness_ablation_results}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+
+\textbf{Configuration} &
+\textbf{Fitness} &
+\textbf{Contrast} &
+\textbf{Failed} \\
+
+\midrule
+
+Full ACO
+& \textbf{0.7364} & 0.9791 & 4.5479 \\
+
+No contrast
+& 0.6409 & 0.5604 & 1.6462 \\
+
+No diversity
+& 0.7344 & 0.9775 & 4.5037 \\
+
+No quality
+& 0.7186 & 0.9835 & 4.6953 \\
+
+No relevance
+& 0.7329 & 0.9802 & 4.5799 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+Fitness: mean score under the common
+complete objective. Failed: mean number
+of failed historical peers.}
+
+\end{table}
+
+\subsection{Search tuning and predictive relevance}
+Chronological screening varies pheromone influence, heuristic influence and search budgets. Among the development search-budget configurations, 30 ants and 50 iterations achieve mean fitness 0.7457 at 0.1677 s, while 50 ants and 100 iterations achieve 0.7460 at 0.4478 s. Elite counts also vary, so these are not isolated causal budget effects. A screening grid varying $\alpha\in\{0.5,1,2\}$ and $\beta\in\{1,2,5\}$ reaches 0.7489 at $(2,5)$; subsequent exploration selects the tuned configuration in Table~\ref{tab:aco_parameters}.
+
+
+
+Table~\ref{tab:budget_sensitivity} reports the search-budget screening configurations.
+
+\begin{table}[!t]
+\centering
+\caption{ACO Search Budget Sensitivity}
+\label{tab:budget_sensitivity}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrrr@{}}
+
+\toprule
+
+\textbf{Config.} &
+\textbf{Ants} &
+\textbf{Iter.} &
+\textbf{Fitness} &
+\textbf{Time} \\
+
+\midrule
+
+A0 & 15 & 20  & 0.7401 & 0.0954 \\
+A1 & 10 & 30  & 0.7419 & 0.1214 \\
+A2 & 30 & 10  & 0.7355 & 0.0443 \\
+A3 & 30 & 50  & 0.7457 & 0.1677 \\
+A4 & 50 & 30  & 0.7430 & 0.1348 \\
+A5 & 50 & 100 & 0.7460 & 0.4478 \\
+A6 & 100 & 50 & 0.7423 & 0.3487 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+Fitness and runtime are means over
+120 recorded runs per configuration.
+Runtime is expressed in seconds.}
+
+\end{table}
+
+Verification on 153 development companies yields mean optimized ACO fitness 0.7431 versus greedy 0.7430 and original ACO 0.7335. Optimized ACO requires approximately five times the recorded greedy runtime (0.2124 versus 0.0416 s). Local search adds little fitness and is excluded. 
+
+Table~\ref{tab:optimizer_verification} presents the full optimizer verification comparison.
+
+\begin{table}[!t]
+\centering
+\caption{Optimizer Verification on 153 Companies}
+\label{tab:optimizer_verification}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrr@{}}
+
+\toprule
+
+\textbf{Optimizer} &
+\textbf{Mean fitness} &
+\textbf{Time (s)} \\
+
+\midrule
+
+ACO + Local Search
+& 0.7433 & 0.2138 \\
+
+Greedy + Local Search
+& 0.7433 & 0.0440 \\
+
+Optimized ACO
+& 0.7431 & 0.2124 \\
+
+Greedy
+& 0.7430 & 0.0416 \\
+
+Original ACO
+& 0.7335 & 0.0506 \\
+
+ACO-NoPheromone
+& 0.7292 & 0.1896 \\
+
+Random Search (1500)
+& 0.7166 & 0.0043 \\
+
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+On the 153-company development verification subset, blending selection relevance alone yields ACO macro-F1 0.5021 versus 0.4929 without blending. The subsequent combined ranking and selection relevance configuration (R1\_P1) yields 0.5246 for ACO and 0.5261 for greedy, as recorded in the development notebook. These proxy results motivate the revised configuration but do not demonstrate improved LLM inference.
+
+\subsection{Initial and revised LLM performance (RQ1, RQ4)}
+The initial eight-method LLM comparison is reported in Table~\ref{tab:initial_llm_results}. Greedy, the highest-fitness selector in the initial optimization experiment, has the lowest observed LLM macro-F1 in this comparison, illustrating descriptive misalignment between the two evaluation dimensions. On the same 58 companies, ACO-based LLM inference exceeds its similarity-weighted voting comparator (0.4963 versus 0.3958), but the LLM does not uniformly outperform voting across configurations.
+
+
+
+\begin{table}[!t]
+\centering
+\caption{Initial Language Model Comparison}
+\label{tab:initial_llm_results}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrr@{}}
+\toprule
+
+\textbf{Method} &
+\textbf{Macro-F1} &
+\textbf{Accuracy} \\
+
+\midrule
+
+Random10
+& \textbf{0.5079} & 0.5172 \\
+
+Top10
+& 0.5011 & 0.5345 \\
+
+ACO
+& 0.4963 & 0.5000 \\
+
+ZeroShot
+& 0.4821 & 0.6207 \\
+
+Random Search
+& 0.4423 & 0.4483 \\
+
+ACO-NoPheromone
+& 0.4295 & 0.4310 \\
+
+MMR
+& 0.4276 & 0.4828 \\
+
+Greedy
+& 0.4131 & 0.4138 \\
+
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+In the revised context-generation experiments, greedy and ACO achieve almost identical mean fitness (0.7673 and 0.7672), with recorded mean runtimes 0.0429 and 0.2999 s. Revised ACO-NoPheromone reaches 0.7563. Comparisons across different relevance definitions are descriptive because the objectives are not identical.
+
+
+
+Table~\ref{tab:revised_optimization} summarizes revised context generation.
+
+\begin{table}[!t]
+\centering
+\caption{Revised Historical Context Optimization}
+\label{tab:revised_optimization}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrr@{}}
+
+\toprule
+
+\textbf{Method} &
+\textbf{Fitness} &
+\textbf{Time (s)} \\
+
+\midrule
+
+Expanded Top10
+& 0.6994 & $<0.0001$ \\
+
+Expanded Original ACO
+& 0.7600 & 0.0850 \\
+
+Tuned ACO
+& 0.7674 & 0.3278 \\
+
+Revised Greedy
+& 0.7673 & 0.0429 \\
+
+Revised ACO-NoPheromone
+& 0.7563 & 0.2786 \\
+
+Revised ACO
+& 0.7672 & 0.2999 \\
+
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+Table~\ref{tab:final_predictive_results} reports all 19 final methods on the common 58-company population. Expanded weighted LR (0.6037) and weighted RF (0.6033) achieve the highest observed macro-F1. Expanded Original ACO is the highest observed LLM configuration (0.5469). Revised ACO achieves 0.4987 versus 0.4963 for original ACO, both at 0.5000 accuracy. Revised success recall increases from 0.4800 to 0.5200 while failure recall decreases from 0.5152 to 0.4848. ZeroShot reaches accuracy 0.6207 but only 0.4821 macro-F1 because its failure and success recalls are 1.0000 and 0.1200, respectively. These results emphasize the importance of balanced metrics.
+
+\begin{table*}[!t]
+\centering
+\caption{Final Paired Predictive Performance Across 58 Companies}
+\label{tab:final_predictive_results}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}llrrrrr@{}}
+
+\toprule
+
+\textbf{Method} &
+\textbf{Category} &
+\textbf{Macro-F1} &
+\textbf{Accuracy} &
+\textbf{Failure recall} &
+\textbf{Success recall} &
+\textbf{MCC} \\
+
+\midrule
+
+Expanded Weighted LR
+& ML & \textbf{0.6037}
+& 0.6207 & 0.7273 & 0.4800 & 0.2136 \\
+
+Weighted Random Forest
+& ML & 0.6033
+& 0.6034 & 0.5152 & 0.7200 & 0.2364 \\
+
+Weighted XGBoost
+& ML & 0.5688
+& 0.5690 & 0.5152 & 0.6400 & 0.1545 \\
+
+Weighted Logistic Regression
+& ML & 0.5469
+& 0.5517 & 0.5758 & 0.5200 & 0.0951 \\
+
+Expanded Original ACO
+& LLM & \textbf{0.5469}
+& 0.5517 & 0.5758 & 0.5200 & 0.0951 \\
+
+Tuned ACO
+& LLM & 0.5172
+& 0.5172 & 0.4545 & 0.6000 & 0.0545 \\
+
+Revised ACO-NoPheromone
+& LLM & 0.5149
+& 0.5172 & 0.5152 & 0.5200 & 0.0348 \\
+
+Original Top10
+& LLM & 0.5011
+& 0.5345 & 0.2424 & 0.9200 & 0.2129 \\
+
+\textbf{Revised ACO}
+& LLM & 0.4987
+& 0.5000 & 0.4848 & 0.5200 & 0.0048 \\
+
+Original ACO
+& LLM & 0.4963
+& 0.5000 & 0.5152 & 0.4800 & -0.0048 \\
+
+Revised Greedy
+& LLM & 0.4828
+& 0.4828 & 0.4242 & 0.5600 & -0.0158 \\
+
+ZeroShot
+& LLM & 0.4821
+& 0.6207 & 1.0000 & 0.1200 & 0.2683 \\
+
+Expanded Top10
+& LLM & 0.4596
+& 0.4828 & 0.2424 & 0.8000 & 0.0504 \\
+
+Weighted KNN
+& ML & 0.3556
+& 0.4483 & 0.0606 & 0.9600 & 0.0461 \\
+
+KNN
+& ML & 0.3249
+& 0.4310 & 0.0303 & 0.9600 & -0.0263 \\
+
+Logistic Regression
+& ML & 0.3012
+& 0.4310 & 0.0000 & 1.0000 & 0.0000 \\
+
+Majority
+& ML & 0.3012
+& 0.4310 & 0.0000 & 1.0000 & 0.0000 \\
+
+XGBoost
+& ML & 0.3012
+& 0.4310 & 0.0000 & 1.0000 & 0.0000 \\
+
+Random Forest
+& ML & 0.3012
+& 0.4310 & 0.0000 & 1.0000 & 0.0000 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{0.95\textwidth}{\footnotesize
+Bold macro-F1 values identify the
+highest observed scores within the
+conventional ML and LLM categories,
+respectively. These values do not
+indicate statistical significance.}
+
+\end{table*}
+
+Expanding historical eligibility raises original ACO macro-F1 by 0.0506 but reduces Top10 by 0.0415. Subsequent ACO tuning reduces macro-F1 by 0.0296; predictive relevance reduces it by a further 0.0186. Full revised ACO trails its pheromone-free comparator by 0.0163 but exceeds revised greedy by 0.0159. These changes are paired descriptive contrasts, not causal estimates: historical expansion also affects preprocessing and candidate distributions. Optimizing the fitness objective more effectively does not consistently improve classification.
+
+\subsection{Predictive uncertainty and output variability}
+The 95\% bootstrap intervals for expanded weighted LR, expanded original ACO and revised ACO are $[0.4736,0.7228]$, $[0.4131,0.6715]$ and $[0.3619,0.6244]$, respectively. All 13 selected paired macro-F1 intervals contain zero, and all Holm-adjusted McNemar probabilities equal 1.0000 (Table~\ref{tab:paired_statistics}). The revised-versus-original ACO difference of 0.0024 has interval $[-0.1477,0.1519]$. These tests establish no statistically significant paired predictive advantage; failure to reject is not evidence of equivalence. The limited sample restricts precision.
+
+\begin{table*}[!t]
+\centering
+\caption{Paired Predictive Statistical Comparisons}
+\label{tab:paired_statistics}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}llrrrr@{}}
+
+\toprule
+
+\textbf{Method A} &
+\textbf{Method B} &
+\textbf{$\Delta$ F1} &
+\textbf{CI lower} &
+\textbf{CI upper} &
+\textbf{Holm $p$} \\
+
+\midrule
+
+Revised ACO
+& Original ACO
+& +0.0024 & -0.1477 & 0.1519 & 1.0000 \\
+
+Revised ACO
+& Expanded Original ACO
+& -0.0482 & -0.1821 & 0.0876 & 1.0000 \\
+
+Revised ACO
+& Tuned ACO
+& -0.0186 & -0.1058 & 0.0690 & 1.0000 \\
+
+Revised ACO
+& Revised ACO-NoPheromone
+& -0.0163 & -0.1164 & 0.0825 & 1.0000 \\
+
+Revised ACO
+& Revised Greedy
+& +0.0159 & -0.0542 & 0.0917 & 1.0000 \\
+
+Revised ACO
+& Expanded Top10
+& +0.0390 & -0.1011 & 0.1810 & 1.0000 \\
+
+Revised ACO
+& Original Top10
+& -0.0025 & -0.1511 & 0.1456 & 1.0000 \\
+
+Revised ACO
+& ZeroShot
+& +0.0165 & -0.1550 & 0.1806 & 1.0000 \\
+
+Revised ACO
+& Expanded Weighted LR
+& -0.1051 & -0.2541 & 0.0471 & 1.0000 \\
+
+Revised ACO
+& Weighted Random Forest
+& -0.1047 & -0.2453 & 0.0365 & 1.0000 \\
+
+Expanded Original ACO
+& Original ACO
+& +0.0506 & -0.1013 & 0.1947 & 1.0000 \\
+
+Expanded Original ACO
+& Expanded Weighted LR
+& -0.0569 & -0.2207 & 0.1105 & 1.0000 \\
+
+Expanded Original ACO
+& Expanded Top10
+& +0.0872 & -0.0657 & 0.2439 & 1.0000 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{0.95\textwidth}{\footnotesize
+$\Delta$ F1 denotes macro-F1 of Method A
+minus macro-F1 of Method B.
+Confidence intervals are paired bootstrap
+intervals. Holm-adjusted probabilities
+correspond to exact McNemar tests of
+paired classification correctness.}
+
+\end{table*}
+
+Eighteen method pairs produced identical prompts, yet only 16 agreed in prediction (88.89\%). Temperature zero therefore did not ensure identical outputs across separate inference requests, and small method differences cannot be attributed exclusively to context changes.
+
+\section{Explainability and Semantic Grounding}
+\label{sec:explainability}
+
+\subsection{Structural evidence assessment}
+Structural citation evaluation covers 522 final LLM responses. For available identifiers $\mathcal A_q$, declared identifiers $\mathcal D_q$ and mentioned identifiers $\mathcal M_q$, let $\mathcal U_q=\mathcal D_q\cup\mathcal M_q$. Validity requires $\mathcal U_q\subseteq\mathcal A_q$; consistency requires $\mathcal D_q=\mathcal M_q$. Structural precision is $|\mathcal U_q\cap\mathcal A_q|/|\mathcal U_q|$ and utilization is $|\mathcal U_q\cap\mathcal A_q|/|\mathcal A_q|$, with zero-denominator cases undefined. Evidence use records at least one valid identifier mentioned in the explanation. Empty zero-shot citation sets do not demonstrate historical evidence use. These measures concern reference structure rather than entailment \cite{gao2023citations}.
+
+All evaluated responses have valid citation identifiers and disclose limitations; no invalid or duplicate identifiers were found. Table~\ref{tab:citation_results} reports structural results for retrieval configurations. Original and Tuned ACO attain consistency 0.9138; Revised ACO attains 0.8793 and evidence use 0.8966. None of 16 paired binary comparisons is significant after Holm correction. Among 32 continuous comparisons, two unadjusted bootstrap intervals exclude zero: Revised ACO versus Expanded Top10 in utilization ($-0.0776$, interval $[-0.1345,-0.0241]$) and declared citation count ($-0.6897$). These are exploratory and not multiplicity-adjusted. Across 18 identical-prompt pairs, exact explanation agreement is zero, citation-set agreement is 0.5000 and mean Jaccard similarity is 0.7148.
+
+\begin{table}[!t]
+\centering
+\caption{Structural Citation Evaluation}
+\label{tab:citation_results}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+
+\toprule
+
+\textbf{Method} &
+\textbf{CC} &
+\textbf{EU} &
+\textbf{UT} \\
+
+\midrule
+
+Original Top10
+& 0.7931 & 0.9310 & 0.3293 \\
+
+Original ACO
+& 0.9138 & 0.9655 & 0.2707 \\
+
+Expanded Top10
+& 0.8103 & 0.9138 & 0.3638 \\
+
+Expanded Original ACO
+& 0.8621 & 0.9483 & 0.3069 \\
+
+Tuned ACO
+& 0.9138 & 0.9828 & 0.3052 \\
+
+Revised Greedy
+& 0.8448 & 0.9138 & 0.2862 \\
+
+Revised ACO-NoPheromone
+& 0.8793 & 0.9483 & 0.3138 \\
+
+Revised ACO
+& 0.8793 & 0.8966 & 0.2862 \\
+
+\bottomrule
+
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+CC: citation consistency rate;
+EU: evidence-use rate;
+UT: mean evidence utilization.
+Each method contains 58 responses.}
+
+\end{table}
+
+\subsection{Semantic assessment protocol}
+Fine-grained factuality evaluation \cite{min2023factscore,saadfalcon2024} motivates assessment against the exact structured evidence supplied during inference. The original messages and cached responses for all 522 final predictions were recovered and checked against request identifiers. A reproducible outcome-stratified sample of 20 companies (nine successes, eleven failures), selected with seed 42, provides 180 responses across nine methods. Method identities were concealed and response order randomized, although zero-shot is distinguishable by absent peer evidence.
+
+A fixed inventory of 2,928 predefined claims (mean 16.27 per response) was constructed from explanation and limitation fields after duplicate screening and boundary inspection. Automated resegmentation pilots were discontinued because of inconsistent segmentation. The inventory is operational, not a human-validated atomic decomposition; compound units, overlapping content, omitted assertions and qualifier loss remain possible. Freezing the inventory ensures that reliability assessments reuse the same units.
+
+The evaluator assigns one of four labels: supported (adequately established by supplied evidence), contradicted (direct conflict), insufficient evidence (not adequately established), or not assessable (outside the applicable rubric). Missing values denote unknown information; zero counts denote recorded absence, not actual absence. Selected peer labels are not population success probabilities. For compound units, all assertions must be supported for a supported label; any direct conflict yields contradiction, and remaining incomplete support yields insufficient evidence. The correctness of the future outcome prediction itself is excluded from factual grounding assessment.
+
+The primary evaluator is identified by the API as \texttt{gemini-3.1-flash-lite}, with temperature zero and a fixed rubric. Each request contains the full response, exact evidence and its predefined claims. Preliminary calibration uses six response examples and 48 probes; 47 agree with the AI-assisted reference (97.92\%). This measures preliminary rubric consistency, not accuracy against independent human labels. The prediction and primary assessment models belong to the same broader model family, which creates a possible shared-bias risk that was not independently quantified.
+
+\subsection{Grounding metrics and statistical procedure}
+For response $q$, let $S_q,C_q,I_q,N_q$ count supported, contradicted, insufficient-evidence and not-assessable claims. Not-assessable claims are excluded from the support denominator:
+\begin{equation}
+ G_q=\frac{S_q}{S_q+C_q+I_q}.
+\end{equation}
+For $N_m$ responses, the primary mean grounding $\overline G_m=N_m^{-1}\sum_qG_q$ weights responses equally; pooled grounding $G_m^{\mathrm{pooled}}=\sum_q S_q/\sum_q(S_q+C_q+I_q)$ weights assessable claims equally. Bootstrap intervals use 10,000 replicates and seed 42. For paired comparison with Revised ACO, $d_q=G_q^{\mathrm{RevisedACO}}-G_q^m$ and $\bar d=N^{-1}\sum_qd_q$. The exact two-sided sign-flip probability enumerates all $2^N$ sign assignments and counts those with absolute mean at least $|\bar d|$; the null assumes sign exchangeability. Holm correction covers eight comparisons, and standardized paired effect size is $d_z=\bar d/s_d$.
+
+\subsection{Semantic grounding results (RQ5)}
+All 2,928 predefined claims are assessed: 2,506 supported, 39 contradicted, 381 insufficient evidence and two not assessable. Pooled support is $2506/2926=0.8565$ and mean response-level grounding is 0.8510. Only 48 of 180 responses (26.67\%) contain exclusively supported assessable claims. Thus valid citations and high aggregate support do not establish completely grounded explanations.
+
+Table~\ref{tab:method_grounding} presents the method-level results. All eight retrieval-augmented methods have higher observed mean grounding than ZeroShot (0.6929). Expanded Top10 achieves the highest mean (0.9225) and pooled (0.9371) grounding. Revised ACO achieves 0.8187 mean and 0.8194 pooled grounding, below every other retrieval-augmented configuration. Its 95\% bootstrap interval for mean grounding is $[0.7452,0.8891]$, compared with $[0.8716,0.9670]$ for Expanded Top10 and $[0.6405,0.7445]$ for ZeroShot. These intervals reflect sampling variability within the operational rubric, not unknown systematic evaluator or segmentation error.
+
+\begin{table*}[!t]
+\centering
+\caption{Claim-Level Semantic Grounding Across Language Model Configurations}
+\label{tab:method_grounding}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrrrrrr@{}}
+
+\toprule
+
+\textbf{Method} &
+\textbf{Claims} &
+\textbf{S} &
+\textbf{C} &
+\textbf{I} &
+\textbf{NA} &
+\textbf{Mean} &
+\textbf{Pooled} \\
+
+\midrule
+
+Expanded Top10
+& 350 & 328 & 3 & 19 & 0
+& \textbf{0.9225} & \textbf{0.9371} \\
+
+Original Top10
+& 328 & 291 & 8 & 29 & 0
+& 0.8992 & 0.8872 \\
+
+Revised Greedy
+& 345 & 311 & 6 & 28 & 0
+& 0.8922 & 0.9014 \\
+
+Revised ACO-NoPheromone
+& 325 & 285 & 4 & 36 & 0
+& 0.8816 & 0.8769 \\
+
+Tuned ACO
+& 343 & 295 & 0 & 48 & 0
+& 0.8613 & 0.8601 \\
+
+Expanded Original ACO
+& 326 & 272 & 11 & 42 & 1
+& 0.8505 & 0.8369 \\
+
+Original ACO
+& 310 & 260 & 1 & 49 & 0
+& 0.8404 & 0.8387 \\
+
+Revised ACO
+& 382 & 313 & 5 & 64 & 0
+& 0.8187 & 0.8194 \\
+
+ZeroShot
+& 219 & 151 & 1 & 66 & 1
+& 0.6929 & 0.6927 \\
+
+\midrule
+
+Overall
+& 2928 & 2506 & 39 & 381 & 2
+& 0.8510 & 0.8565 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{0.95\textwidth}{\footnotesize
+S: supported; C: contradicted;
+I: insufficient evidence;
+NA: not assessable.
+Mean: mean response-level grounding;
+Pooled: pooled claim-level grounding.
+Each configuration contains 20 responses.}
+
+\end{table*}
+
+Table~\ref{tab:paired_grounding} reports paired differences. Revised ACO exceeds ZeroShot by 0.1258 (Holm $p=0.0293$) but trails Expanded Top10 by 0.1038 (Holm $p=0.0297$). The other six corrected comparisons are not significant. This provides exploratory evidence for grounding benefits of historical retrieval, not for ACO superiority over simpler selectors.
+
+\begin{table*}[!t]
+\centering
+\caption{Paired Semantic Grounding Comparisons Relative to Revised ACO}
+\label{tab:paired_grounding}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrrrrr@{}}
+
+\toprule
+
+\textbf{Comparator} &
+\textbf{$\Delta G$} &
+\textbf{CI lower} &
+\textbf{CI upper} &
+\textbf{Exact $p$} &
+\textbf{Holm $p$} &
+\textbf{$d_z$} \\
+
+\midrule
+
+ZeroShot
+& +0.1258 & +0.0549 & +0.1998
+& 0.0037 & \textbf{0.0293} & +0.7396 \\
+
+Expanded Top10
+& -0.1038 & -0.1707 & -0.0419
+& 0.0042 & \textbf{0.0297} & -0.6903 \\
+
+Revised ACO-NoPheromone
+& -0.0628 & -0.1233 & -0.0076
+& 0.0488 & 0.2929 & -0.4626 \\
+
+Original Top10
+& -0.0805 & -0.1568 & -0.0052
+& 0.0597 & 0.2985 & -0.4487 \\
+
+Revised Greedy
+& -0.0735 & -0.1655 & +0.0182
+& 0.1397 & 0.5589 & -0.3454 \\
+
+Tuned ACO
+& -0.0426 & -0.1437 & +0.0566
+& 0.4258 & 1.0000 & -0.1820 \\
+
+Expanded Original ACO
+& -0.0318 & -0.1189 & +0.0475
+& 0.4807 & 1.0000 & -0.1627 \\
+
+Original ACO
+& -0.0217 & -0.1004 & +0.0541
+& 0.6059 & 1.0000 & -0.1185 \\
+
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{0.95\textwidth}{\footnotesize
+$\Delta G$ denotes Revised ACO grounding
+minus comparator grounding.
+Confidence intervals are unadjusted
+paired bootstrap intervals.
+Bold Holm-adjusted probabilities indicate
+statistical significance at $\alpha=0.05$
+within this exploratory comparison family.}
+
+\end{table*}
+
+\subsection{Aggregation sensitivity and predictive correctness}
+Alternative aggregation checks include explanation-only claims, exclusion of direct historical outcomes, equal category weights, and inferential/business-attribute claims. Expanded Top10 retains a higher observed mean than Revised ACO and ZeroShot under these principal alternatives. Explanation-only scores are 0.9196, 0.7987 and 0.5946 respectively; after excluding direct historical outcomes they are 0.9114, 0.7901 and 0.6929. Restricting to inference/business claims reduces scores to 0.6100, 0.2212 and 0.1117. Only two companies have assessable responses in that restricted category across all nine methods, so these restricted means are descriptive rather than robust paired estimates.
+
+
+
+Table~\ref{tab:grounding_sensitivity} gives the aggregation sensitivity results.
+
+\begin{table}[!t]
+\centering
+\caption{Grounding Aggregation Sensitivity}
+\label{tab:grounding_sensitivity}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrrr@{}}
+
+\toprule
+
+\textbf{Scope} &
+\textbf{Top10-E} &
+\textbf{ACO-R} &
+\textbf{ZS} \\
+
+\midrule
+
+All claims
+& 0.9225 & 0.8187 & 0.6929 \\
+
+Explanation only
+& 0.9196 & 0.7987 & 0.5946 \\
+
+Non-historical-outcome
+& 0.9114 & 0.7901 & 0.6929 \\
+
+Equal category weight
+& 0.9019 & 0.8215 & 0.7035 \\
+
+Inference/business
+& 0.6100 & 0.2212 & 0.1117 \\
+
+\bottomrule
+
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\footnotesize
+Top10-E: Expanded Top10;
+ACO-R: Revised ACO;
+ZS: ZeroShot.
+The inference/business row uses
+method-specific available responses
+rather than a complete paired sample.}
+
+\end{table}
+
+Grounding does not necessarily track prediction correctness: correctly classified responses can be less grounded than incorrect responses in some configurations. Accurate description of historical observations is not sufficient for correct future prediction. Neither the grounding scores nor citation metrics establish causal faithfulness to the prediction model's internal reasoning or calibrated predictive confidence.
+
+\subsection{Evaluator reliability (RQ6)}
+A fresh same-model assessment uses one response per semantic evaluation company (20 responses, 355 claims). All labels match the primary assessment, yielding exact agreement and multiclass and binary Cohen's kappa of 1.0000 \cite{cohen1960}. Mean response-level grounding is 0.8225 in both runs. This establishes observed repeatability on the selected sample, not assessment correctness.
+
+Cross-model evaluation with the API identifier \texttt{gemini-3.8-flash} planned 18 responses and 306 claims. Service errors, timeouts and truncation limited completion to two responses and 23 claims. Nineteen labels agree (82.61\%); the primary evaluator assigns all 23 supported, whereas the secondary assigns 19 supported, three insufficient and one contradicted. Kappa is zero because primary labels have no variation in this subset. The incomplete comparison is not representative; independent human assessment was not completed.
+
+\begin{table}[!t]
+\centering
+\caption{Automated Evaluator Reliability}
+\label{tab:evaluator_reliability}
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{tabular}{@{}lrr@{}}
+
+\toprule
+
+\textbf{Measurement} &
+\textbf{Repeat} &
+\textbf{Cross} \\
+
+\midrule
+
+Planned responses & 20 & 18 \\
+Completed responses & 20 & 2 \\
+Planned claims & 355 & 306 \\
+Completed claims & 355 & 23 \\
+Exact agreements & 355 & 19 \\
+Exact agreement & 1.0000 & 0.8261 \\
+Cohen's kappa & 1.0000 & 0.0000 \\
+Primary grounding & 0.8225 & 1.0000 \\
+Validation grounding & 0.8225 & 0.8373 \\
+Execution complete & Yes & No \\
+
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+\section{System Implementation, Deployment and Reproducibility}
+\label{sec:deployment}
+
+The original notebook implementation was refactored into
+a modular Python research pipeline covering data preparation,
+retrieval, optimization, inference, and evaluation.
+Configurations and artifacts are maintained separately from
+the application source code. Cached inference requests are
+identified using SHA-256 hashes of serialized representations
+including the method, target, model, inference settings,
+and messages. Offline reporting verified 475 successful
+original and 348 revised inference records and reconciled
+nine selected recorded measurements without new API requests.
+Cache-based reconstruction supports reproducibility of
+recorded results but does not constitute independent
+scientific replication.
+
+\subsection{Multi-Tier Application Architecture}
+
+To facilitate practical experimentation and reproducibility,
+Stigmergic-XRAG was implemented as a containerized,
+multi-tier web application. The architecture separates
+the presentation layer, application management layer,
+and computational research engine.
+
+The presentation layer was implemented using Next.js,
+providing user authentication, startup prediction,
+engineered feature visualization, historical evidence
+inspection, prediction history, and a research results
+explorer.
+
+The application management layer was developed using PHP,
+with REST API endpoints responsible for authentication,
+request orchestration, validation, and persistent
+prediction record management through SQLite.
+
+The computational layer retains the original Python-based
+research pipeline, including feature engineering, weighted
+logistic regression, historical retrieval, and the revised
+Ant Colony Optimization mechanism. The research service
+is exposed through Flask and served using Gunicorn.
+
+\subsection{Continuous Integration and Automated Testing}
+
+A version-controlled GitHub repository was established
+to manage the research implementation and application
+development.
+
+GitHub Actions workflows were implemented to independently
+validate backend and frontend components, together with
+full-stack integration and end-to-end testing.
+
+The integration environment uses synthetic research
+fixtures to exercise the actual inference engine without
+requiring redistribution of private research records or
+external large language model calls.
+
+The end-to-end test suite contains 17 automated tests
+covering authentication, input validation, model
+availability, prediction generation, prediction history,
+user data isolation, research results retrieval,
+and logout functionality.
+
+All 17 integration tests passed in the tested
+configuration. The GitHub Actions workflows establish
+continuous integration; the verified cloud deployment
+was performed separately rather than automatically
+triggered by repository changes.
+
+\subsection{Containerization and Service Orchestration}
+
+Docker was used to package the application into three
+production services: the Next.js frontend, PHP backend,
+and Python research engine.
+
+Multi-stage Docker builds separate application build
+dependencies from runtime dependencies. Docker Compose
+coordinates the services through a dedicated bridge
+network and health-dependent startup ordering.
+
+Persistent Docker volumes preserve application database
+records and prediction cache data across container
+recreation.
+
+The trained inference artifacts and experimental results
+are mounted as read-only resources, preserving their
+integrity during application execution.
+
+\subsection{Cloud Deployment}
+
+The application was deployed on an Amazon Web Services
+(AWS) EC2 m7i-flex.large instance running Ubuntu 26.04
+LTS, equipped with two virtual CPUs and approximately
+8 GiB of memory.
+
+All three production container images were built
+successfully on the cloud instance. The frontend,
+application backend, and research engine subsequently
+passed their respective health checks.
+
+The deployed research engine verified the integrity
+and alignment of its historical feature matrix,
+consisting of 630 historical startups and eight
+predictive features. This expanded historical reference
+population contains 474 successful and 156 failed
+outcomes under the study's operational definitions.
+
+Initial application access was established through
+an encrypted SSH tunnel, while the backend and
+research service remained internally accessible
+through the Docker network.
+
+\subsection{Automated Configuration Management}
+
+Ansible was employed to automate the installation
+and verification of system monitoring utilities
+within the three application containers.
+
+The container inventory identifies the managed
+application services, while an idempotent playbook
+installs the procps and iproute2 packages only when
+they are absent.
+
+As shown in Table~\ref{tab:ansible_verification}, the
+first execution reported one configuration change for
+each container. The second execution reported zero
+changes and zero failures, demonstrating idempotent
+behavior. All three application containers remained
+healthy following configuration.
+
+Monitoring utilities installed at runtime must be
+reapplied when containers are recreated.
+
+\subsection{Deployment Resource Evaluation}
+
+The production deployment was evaluated using Docker
+image storage measurements, image build durations,
+container health checks, and instantaneous resource
+utilization.
+
+Table~\ref{tab:deployment_resources} reports the observed
+image sizes, sequential build times, and instantaneous
+memory consumption. The combined memory consumption of
+the three application containers was approximately
+197.31 MiB at the recorded measurement point. The sum
+of the individually reported image disk usages was
+1930 MB; Docker separately reported a combined image
+storage utilization of 1.813 GB, which reflects shared
+layers and storage accounting.
+
+These observations demonstrate the feasibility of
+hosting the research application on the selected
+cloud instance. However, they represent deployment
+snapshots rather than controlled load-testing or
+scalability benchmarks.
+
+\begin{table}[htbp]
+\centering
+\caption{Cloud Deployment Resource Measurements}
+\label{tab:deployment_resources}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrr}
+\toprule
+Service & Image & Build & RAM \\
+        & (MB) & (s) & (MiB) \\
+\midrule
+Next.js & 415 & 33.3 & 37.37 \\
+PHP     & 781 & 26.0 & 15.44 \\
+Python  & 734 & 43.1 & 144.50 \\
+\midrule
+Total   & 1930 & 102.4 & 197.31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Ansible Idempotency Verification}
+\label{tab:ansible_verification}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrr}
+\toprule
+ & \multicolumn{2}{c}{Reported changes} & \\
+\cmidrule(lr){2-3}
+Service & Run 1 & Run 2 & Failures \\
+\midrule
+Frontend & 1 & 0 & 0 \\
+PHP      & 1 & 0 & 0 \\
+Python   & 1 & 0 & 0 \\
+\midrule
+Total    & 3 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reproducibility and Limitations}
+
+The implementation separates version-controlled source
+code from deployment credentials and private research
+artifacts.
+
+Docker Compose configuration, dependency lock files,
+automated test workflows, and Ansible playbooks
+provide a documented mechanism for reproducing
+the application environment. The production Compose
+configuration and seven inference artifacts are required
+for the original-data deployment; synthetic CI fixtures
+support software integration testing when the original
+research records cannot be redistributed.
+
+The version-controlled source code, deployment
+configuration, automated testing workflows, and Ansible
+playbooks are maintained at
+\url{https://github.com/FatimaShahid-26/Stigmergic-XRAG}.
+
+External language model inference remains optional.
+The initial cloud deployment was verified using
+local model inference without external API calls.
+
+The predictive findings remain subject to the
+historical dataset limitations and outcome definitions
+described in the research methodology. Successful
+software deployment does not independently establish
+predictive generalizability to contemporary startups.
+
+\section{Discussion}
+\label{sec:discussion}
+The six research questions collectively reveal a distinction between internal optimization, predictive performance and explanation support. For RQ1, conventional class-weighted ML achieves the highest observed macro-F1, and the paired comparisons establish no significant predictive superiority. For RQ2 and RQ3, ACO improves the specified fitness relative to Top10, random search and pheromone-free search, while greedy remains a strong and cheaper optimizer. Removing contrast has the largest effect on the common objective and context outcome composition. These findings justify evaluating stigmergic reinforcement relative to a matched ablation but do not establish its necessity for fixed-size subset selection.
+
+For RQ4, the initial greedy selector achieves the highest fitness yet the lowest initial LLM macro-F1, and tuning and predictive relevance improve their respective development objectives without consistent gains in final inference. This is consistent with the need to evaluate retrieval according to downstream utility \cite{salemi2024}. A balanced peer set may mitigate contextual label bias \cite{zhao2021,fei2023,min2022}, but it may also weaken informative neighborhood class distributions. These are possible mechanisms, not established causal explanations. Expanding the historical population changes class representation, preprocessing and available evidence simultaneously, so its heterogeneous predictive effects cannot be attributed to sample size alone. Likewise, voting-based development and LLM inference differ in their decision mechanisms; improvement under one is not guaranteed to transfer to the other.
+
+For RQ5, historical evidence is associated with improved observed grounding compared with target-only inference, but simple expanded similarity retrieval exceeds Revised ACO. The semantic comparisons show two significant differences under the operational evaluator: Revised ACO versus ZeroShot and Expanded Top10, in opposite directions. Structural citation validity does not guarantee supported claims, and the much lower grounding of inferential/business claims highlights the difficulty of generating justified interpretations rather than reproducing recorded facts. For RQ6, complete observed same-model repeatability supports procedural consistency, while independent evaluator correctness remains unresolved. These observations support separate evaluation of prediction, evidence support and uncertainty rather than assuming that a plausible explanation faithfully reflects the model's internal decision process.
+
+The findings suggest that retrieval objectives need task-specific validation and that added algorithmic complexity should be justified against strong simpler baselines. A modular research pipeline and evidence explorer support inspectability, but neither the classification results nor semantic assessments establish readiness for autonomous investment decisions. The empirical contribution is the joint investigation of these evaluation dimensions, including limitations of the adopted objective, rather than a claim of universal ACO superiority.
+
+\section{Limitations and Threats to Validity}
+\label{sec:limitations}
+\textit{Data and external validity:} The historical Crunchbase snapshot has incomplete provenance and may not represent contemporary startups across geographies and industries. Only 1,654 of 196,553 companies meet the documented-outcome criteria. Acquisition and IPO are operational success labels, not measures of profitability; operating companies are excluded, introducing selection and outcome-conditioning bias. Eight structured features omit important market, financial and management attributes. Imputation does not recover actual missing observations.
+
+\textit{Temporal and internal validity:} Chronological partitions and event-date filtering reduce certain forms of leakage, but the record-availability audit shows substantial retrospective reporting risk. Strict creation-time predictive experiments were not performed. Expanded eligibility may favor earlier-resolved outcomes and alter preprocessing and candidate composition. The weighted fitness and predictive-relevance proxy are operational design choices, not validated causal or globally optimal objectives. Hyperparameter exploration is finite, and the stochastic optimizer offers no global optimum guarantee.
+
+\textit{Experimental and statistical validity:} The 58-company LLM sample is a complete-case subset of 407, and the 20-company semantic sample is smaller still. Reuse of the 58 cases following initial architectural evaluation prevents an independent confirmatory claim. Confidence intervals are wide and do not capture systematic bias; nonsignificant tests do not establish equivalence. Semantic significance is conditional on the rubric, sample and sign-flip assumptions. Only one prediction model is evaluated, and identical prompts can yield different responses even at temperature zero.
+
+\textit{Semantic construct and evaluator validity:} The fixed inventory may contain compound claims, incomplete qualifiers, omissions and semantic redundancy. Methods vary in length and claim composition, influencing aggregation. Calibration is AI-assisted, the primary evaluator shares a model family with the prediction model, and repeatability is not accuracy. Cross-model evaluation is incomplete and human annotation is absent. Evidence support does not establish mechanistic explanation faithfulness. These limitations constrain the grounding estimates to exploratory operational measurements.
+
+\textit{Reproducibility:} Cache-based reproduction requires access to original artifacts and does not independently regenerate model outputs. Hosted model versions and mutable container images may change. Synthetic-fixture integration tests, cloud deployment health checks, and Ansible verification establish selected software and configuration properties rather than independent scientific validation. Cloud resource measurements represent instantaneous observations rather than sustained workload benchmarks. The application was deployed on AWS EC2 with access through an SSH tunnel; public HTTPS access and automated continuous deployment were not verified as part of this implementation.
+
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+Stigmergic-XRAG integrates temporally constrained historical retrieval, multi-criteria ACO context selection and LLM-generated outcome explanations. Evaluation shows that ACO can improve its internal fitness relative to several comparators without establishing superior predictive performance or grounding relative to simpler selectors. On 58 paired companies, expanded weighted LR achieves macro-F1 0.6037 and revised ACO 0.4987; none of 13 selected paired predictive comparisons is significant. In exploratory grounding assessment of 2,928 claims, pooled support is 85.65\%, and Revised ACO improves mean grounding over zero-shot but trails Expanded Top10. These observations motivate independent evaluation of retrieval fitness, prediction and semantic support. The modular pipeline and containerized multi-tier application preserve traceability of recorded evidence and results and support reproducible software deployment through automated integration tests, Docker Compose, AWS EC2, and idempotent Ansible configuration.
+
+Future work should prioritize downstream-aligned context objectives, adaptive weights validated on historical development populations, independent temporal evaluation with stricter availability constraints, and human-validated grounding. Hybrid architectures separating conventional prediction from evidence-based explanation may be worth investigating, subject to faithfulness assessment. Controlled evidence interventions, uncertainty calibration and independent multi-model replication would strengthen the reliability of subsequent findings. These are prospective directions rather than demonstrated improvements.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}
